@@ -1,5 +1,5 @@
-from typing import List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from typing import List, Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class StrictBaseModel(BaseModel):
@@ -30,38 +30,63 @@ class DialogueTurn(StrictBaseModel):
 # =====================================================================
 
 class ExtractedConceptItem(StrictBaseModel):
+    """One source-backed concept with trusted passage references."""
+
+    @field_validator("source_passage_ids", "page_numbers")
+    @classmethod
+    def nonempty_sources(cls, value: list) -> list:
+        if not value:
+            raise ValueError("source references cannot be empty")
+        return value
+
     title: str = Field(..., description="Concise concept title from the lecture.")
     summary: str = Field(..., description="1-2 sentence grounding summary of the concept.")
     source_passage_ids: List[str] = Field(
-        ..., min_length=1, description="Exact IDs of passages grounding this concept."
+        ..., description="Exact IDs of passages grounding this concept."
     )
     page_numbers: List[int] = Field(
-        ..., min_length=1, description="Page numbers corresponding to the source passages."
+        ..., description="Page numbers corresponding to the source passages."
     )
 
 
 class ConceptMapExtraction(StrictBaseModel):
-    """Schema 1: Output of extract_concepts(passages)"""
+    """Schema 1: Output of extract_concepts(passages)."""
+
+    @field_validator("concepts")
+    @classmethod
+    def nonempty_concepts(cls, value: list) -> list:
+        if not value:
+            raise ValueError("at least one concept is required")
+        return value
+
     concepts: List[ExtractedConceptItem] = Field(
-        ..., min_length=1, description="Extracted core concepts mapped to passages and pages."
+        ..., description="Extracted core concepts mapped to passages and pages."
     )
 
 
 class RoundSetup(StrictBaseModel):
-    """Schema 2: Output of generate_investigation_round(concept, passages)"""
-    suspect_a_name: str = Field(default="Omar", description="Name of Suspect A.")
-    suspect_b_name: str = Field(default="Sara", description="Name of Suspect B.")
+    """Schema 2: Output of generate_investigation_round(concept, passages)."""
+
+    @field_validator("page_number")
+    @classmethod
+    def positive_page(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("page_number must be >= 1")
+        return value
+
+    suspect_a_name: str = Field(..., description="Name of Suspect A.")
+    suspect_b_name: str = Field(..., description="Name of Suspect B.")
     suspect_a_initial_claim: str = Field(
         ..., description="Suspect A's opening statement about the concept."
     )
     suspect_a_cited_pages: List[int] = Field(
-        ..., min_length=1, description="Pages Suspect A cites in their initial claim."
+        ..., description="Pages Suspect A cites in their initial claim."
     )
     suspect_b_initial_claim: str = Field(
         ..., description="Suspect B's opening statement about the concept."
     )
     suspect_b_cited_pages: List[int] = Field(
-        ..., min_length=1, description="Pages Suspect B cites in their initial claim."
+        ..., description="Pages Suspect B cites in their initial claim."
     )
     flawed_suspect_id: Literal["A", "B"] = Field(
         ..., description="Which suspect holds the misconception ('A' or 'B')."
@@ -73,7 +98,7 @@ class RoundSetup(StrictBaseModel):
         ..., description="Verbatim substring from the provided passages proving the truth."
     )
     page_number: int = Field(
-        ..., ge=1, description="Exact page number where exact_source_quote appears."
+        ..., description="Exact page number where exact_source_quote appears."
     )
     application_question: str = Field(
         ..., description="Scenario-based transfer question testing concept application."
@@ -81,7 +106,15 @@ class RoundSetup(StrictBaseModel):
 
 
 class SuspectDialogueResponse(StrictBaseModel):
-    """Schema 3: Output of generate_suspect_replies(round_context, dialogue_history, student_question)"""
+    """Schema 3: Output of generate_suspect_replies(...)."""
+
+    @field_validator("cited_pages")
+    @classmethod
+    def cited_pages_not_empty(cls, value: list[int]) -> list[int]:
+        if not value:
+            raise ValueError("cited_pages cannot be empty")
+        return value
+
     suspect_a_reply: str = Field(
         ..., description="Suspect A's in-character response to the student's question."
     )
@@ -89,7 +122,7 @@ class SuspectDialogueResponse(StrictBaseModel):
         ..., description="Suspect B's in-character response to the student's question."
     )
     cited_pages: List[int] = Field(
-        ..., min_length=1, description="Valid lecture page numbers referenced in this turn."
+        ..., description="Valid lecture page numbers referenced in this turn."
     )
 
 
@@ -99,7 +132,7 @@ class AssessmentResult(StrictBaseModel):
         ..., description="True if selected_suspect matches flawed_suspect_id."
     )
     explanation_score: int = Field(
-        ..., ge=0, le=2, description="0 = incorrect, 1 = partial, 2 = accurate & source-grounded."
+        ..., description="0 = incorrect, 1 = partial, 2 = accurate & source-grounded."
     )
     explanation_feedback: str = Field(
         ..., description="Source-linked feedback explaining what the student got right or wrong."
@@ -111,11 +144,18 @@ class AssessmentResult(StrictBaseModel):
         ..., description="Detailed feedback on the student's application answer."
     )
     source_citations: List[int] = Field(
-        ..., min_length=1, description="Lecture page numbers supporting the grading feedback."
+        ..., description="Lecture page numbers supporting the grading feedback."
     )
     answer_key_summary: str = Field(
         ..., description="Clear reveal of the flawed suspect's misconception and page citation."
     )
+
+    @field_validator("explanation_score")
+    @classmethod
+    def valid_explanation_score(cls, value: int) -> int:
+        if value not in (0, 1, 2):
+            raise ValueError("explanation_score must be 0, 1, or 2")
+        return value
 
     @property
     def concept_completed(self) -> bool:

@@ -110,3 +110,17 @@ export interface ApiErrorResponse {
     error_code: string;
     message: string;
 }
+// Workspace HTTP DTOs (v1.1 baseline); all endpoint contracts in docs/API_CONTRACT.md.
+export type DocumentProcessingStatus = "uploaded" | "processing" | "ready" | "failed";
+
+export interface UploadDocumentResponse {
+    document_id: string;
+    title: string;
+    status: DocumentProcessingStatus;
+    page_count: number;
+    concepts_extracted: number;
+}
+
+export interface StartRoundRequest { concept_id: string; }
+export interface StartRoundResponse { round_id: string; }
+export interface DisputeFeedbackResponse { round_id: string; disputed_flag: boolean; }

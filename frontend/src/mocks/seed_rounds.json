@@ -1,0 +1,29 @@
+{
+  "demo-tcp-handshake": {
+    "round_id": "demo-tcp-handshake",
+    "concept_id": "demo-concept-tcp",
+    "concept_title": "TCP 3-Way Handshake — Synthetic Demo",
+    "state": "questioning",
+    "questions_remaining": 3,
+    "suspect_a": {
+      "id": "A", "name": "Omar",
+      "initial_claim": "The server acknowledges the client's SYN with ACK equal to the client's initial sequence number plus one.",
+      "cited_pages": [1]
+    },
+    "suspect_b": {
+      "id": "B", "name": "Sara",
+      "initial_claim": "The SYN contains no data payload, so the server should acknowledge exactly the client's initial sequence number.",
+      "cited_pages": [1]
+    },
+    "source_passages": [
+      {
+        "passage_id": "synthetic-p-1",
+        "page": 1,
+        "text": "Illustrative training text (not an uploaded lecture): a TCP SYN flag consumes one sequence number. A server's SYN-ACK acknowledges the client's initial sequence number plus one."
+      }
+    ],
+    "application_question": "A client sends SYN with initial sequence number 100. The server's initial sequence number is 500. What SEQ and ACK values belong in the server's SYN-ACK?",
+    "dialogue_history": [],
+    "submission_result": null
+  }
+}

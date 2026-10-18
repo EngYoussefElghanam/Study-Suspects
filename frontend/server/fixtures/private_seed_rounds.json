@@ -1,0 +1,21 @@
+{
+  "demo-tcp-handshake": {
+    "flawed_suspect": "B",
+    "answer_key": "In this synthetic example, Suspect B confuses an empty TCP payload with a SYN flag's consumption of one sequence number. A SYN-ACK has ACK = client ISN + 1.",
+    "source_citations": [1],
+    "turns": [
+      {
+        "suspect_a_reply": "Yes. The SYN uses one sequence number even without application data, so the ACK becomes client ISN + 1.",
+        "suspect_b_reply": "No. In my view only data bytes affect the acknowledgment value; an empty SYN shouldn't increment it."
+      },
+      {
+        "suspect_a_reply": "Consider client ISN = 100. The server should acknowledge 101.",
+        "suspect_b_reply": "I would keep the acknowledgment at 100 until a data byte arrives."
+      },
+      {
+        "suspect_a_reply": "The source passage states directly that SYN consumes one sequence number.",
+        "suspect_b_reply": "I interpret that differently, since the SYN has no data payload."
+      }
+    ]
+  }
+}

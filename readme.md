@@ -1,258 +1,96 @@
-## 1. Master REST API Contract
+# Study Suspects — corrected team starter (19 October 2026)
 
-This contract locks all 8 endpoints across Student 2's Workspace and Student 1's Investigation Arena. It enforces the security rule that `hidden_answer_key` and `flawed_suspect` are never sent to the client until after grading submission.
+**Status:** runnable Next.js starter with **one synthetic local investigation demo**; runnable FastAPI health endpoint, PDF parser and tests. **NOT a finished product.** Real authentication, uploads, database persistence and LLM operations are deliberately assigned to the three students and are **not implemented**. The backend returns HTTP 501 for incomplete feature endpoints rather than pretending they're operational.
 
-```markdown
-# Study Suspects — Locked API Contract (v1.0)
+## First steps
 
-Base URL (Local): `http://localhost:8000`
-Auth Header: `Authorization: Bearer <supabase_jwt_token>`
+1. Read [`docs/team/00_START_HERE.md`](docs/team/00_START_HERE.md), then send each teammate their own `docs/team/0X_*.md` assignment.
+2. Install **Node.js 20.9+** (22 LTS recommended) and **Python 3.11+**.
+3. Frontend:
 
----
+   ```bash
+   cd frontend
+   cp .env.local.example .env.local
+   npm install  # then commit the generated package-lock.json in the first setup PR
+   npm run dev
+   ```
 
-## PART A: Workspace & Document Pipeline (Student 2)
+   Open <http://localhost:3000> and select **Open local demo round**. Try three questions, then diagnose Suspect B and answer `SEQ = 500, ACK = 101`.
 
-### 1. Upload Lecture PDF or Notes
-`POST /api/documents/upload`
-Content-Type: `multipart/form-data` (`file`: PDF file OR `raw_text`: string, `title`: string)
+4. Backend (new terminal):
 
-**Response `201 Created`**
-```json
-{
-  "document_id": "doc_9f8e7d6c",
-  "title": "Lecture 4: Transport Layer & TCP",
-  "status": "ready",
-  "page_count": 12,
-  "concepts_extracted": 5
-}
+   ```bash
+   cd backend
+   python -m venv .venv
+   source .venv/bin/activate # Windows: .venv\\Scripts\\activate
+   pip install -e '.[dev]'
+   uvicorn app.main:app --reload --port 8000
+   ```
 
+   <http://localhost:8000/health> should return `{"status":"ok",...}`. <http://localhost:8000/docs> provides route inventory.
+
+5. Run checks:
+
+   ```bash
+   # terminal in backend, with environment activated
+   pytest -q
+   # terminal in frontend, after npm install
+   npm run typecheck
+   npm run build
+   ```
+
+## What is safely separated
+
+- `frontend/src/mocks/seed_rounds.json` contains **only safe-to-show round data**. No flawed-suspect identifier or hidden answer key.
+- `frontend/server/fixtures/private_seed_rounds.json` is read **only in Next.js server-only routes** at `/api/mock/*`. Production builds return 404 from these demo routes. This avoids hiding an answer key in a public frontend JSON bundle.
+- `frontend/src/lib/api.ts` is the single client API adapter. `NEXT_PUBLIC_DATA_MODE=mock` uses the Next.js local server. `api` mode switches to the FastAPI URL **but requires Student 2 to implement authentication and endpoints first**.
+- `backend/app/ai/schemas.py` defines strict Pydantic output models. Student 3 fills `interface.py` implementations and tests actual OpenAI parsing.
+- All production lecture input, grading, and storage must enforce authenticated ownership and validation server side. **Mock session IDs are NOT authentication.**
+
+## Repo layout & ownership
+
+```text
+frontend/
+  src/app/(workspace)/           Student 2 UI
+  src/app/investigate/[roundId]/ Student 1 UI
+  src/components/investigation/ Student 1 components
+  src/components/workspace/     Student 2 components
+  src/lib/api.ts                SHARED — review approval required
+  src/types/contracts.ts       SHARED CONTRACT — review approval required
+  src/mocks/seed_rounds.json   Student 3 PUBLIC fixtures
+  server/fixtures/             Student 3 PRIVATE fixtures (server-only)
+  src/app/api/mock/            SHARED scaffolding; do not use in production
+backend/
+  app/main.py                  SHARED app bootstrap
+  app/api/                     Student 2 REST routes
+  app/models/                  Student 2 DB/Alembic
+  app/services/                Student 2 PDF pipeline
+  app/ai/                      Student 3 structured generation/grading
+  tests/                       Shared tests, each team member adds relevant tests
+docs/team/                      Sendable individual task sheets
+docs/gates/                     Checklists and evidence requirements
 ```
 
-*Error `422 Unprocessable Entity` (if scanned/image PDF with < 50 chars/page):*
+## Contracts, integration and source quality
 
-```json
-{
-  "error_code": "SCANNED_PDF_UNSUPPORTED",
-  "message": "Extracted character count per page is < 50. Scanned documents are outside scope."
-}
+- Canonical API spec: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md). Original proposed field names retained (e.g. `questions_remaining`, `cited_pages`).
+- TypeScript type source: `frontend/src/types/contracts.ts` (corrected plural filename).
+- Structured AI schemas: `backend/app/ai/schemas.py`, with all OpenAI-facing fields explicitly required.
+- The original ZIP contained no working frontend/back-end application. This rebuild adds a minimal executable scaffold, not a full implementation of the remaining milestones.
+- **Validation status:** 11 backend pytest tests pass and all 17 TS/TSX source files parse successfully. A full `npm run typecheck` / Next.js build could **not** be run here because npm dependency installation timed out; Student 2 must perform these on a network-enabled development machine and check in `package-lock.json` at Recovery Gate.
+- Do **not** represent the TCP fixture as a real lecture extract. Student 3 must replace it with verified PDF-based material.
+- Read [`docs/integration_playbook.md`](docs/integration_playbook.md) for integration workflow and real security requirements.
 
-```
+## Milestones (Africa/Cairo local time)
 
-### 2. Fetch Concept Map & Chapter Progress
+| Gate | Due | Objective |
+|---|---|---|
+| Recovery Gate | **Oct 20, 2026, 20:00** | Both starters run; verified first seed case handed off; initial wireframes |
+| Build Gate | **Oct 24, 2026, 20:00** | Independently testable vertical slices and five draft fixtures |
+| Integration Gate | **Oct 28, 2026, 20:00** | Full local flow rehearsal and contract/security checks |
+| Milestone 1 | **Oct 31, 2026, 18:00** | Demonstrate fixed-content end-to-end flow plus functioning documented workspace features |
+| Milestone 2 | **Nov 14, 2026, 20:00** | Live AI, backend persistence and usability findings |
+| Milestone 3 | **Nov 28, 2026, 20:00** | Accessibility, validation and safe deployment |
+| Final delivery | **Dec 19, 2026** | University presentation, documentation and final report |
 
-`GET /api/documents/{document_id}/concepts`
-
-**Response `200 OK**`
-
-```json
-{
-  "document_id": "doc_9f8e7d6c",
-  "title": "Lecture 4: Transport Layer & TCP",
-  "concepts": [
-    {
-      "concept_id": "con_101",
-      "title": "TCP 3-Way Handshake",
-      "summary": "Connection establishment using SYN, SYN-ACK, and ACK packets.",
-      "source_passage_ids": ["pas_401", "pas_402"],
-      "page_numbers": [4, 5],
-      "is_approved": true,
-      "status": "not_started",
-      "active_round_id": null
-    }
-  ]
-}
-
-```
-
-### 3. Edit or Approve a Concept
-
-`PUT /api/concepts/{concept_id}`
-
-**Request**
-
-```json
-{
-  "title": "TCP 3-Way Handshake & Sequence Numbers",
-  "summary": "Connection establishment using SYN, SYN-ACK, and ACK packets.",
-  "is_approved": true
-}
-
-```
-
-**Response `200 OK**`
-
-```json
-{
-  "concept_id": "con_101",
-  "title": "TCP 3-Way Handshake & Sequence Numbers",
-  "summary": "Connection establishment using SYN, SYN-ACK, and ACK packets.",
-  "is_approved": true,
-  "status": "not_started"
-}
-
-```
-
----
-
-## PART B: Investigation Arena (Student 1 + Student 2 + Student 3)
-
-### 4. Start or Resume Investigation Round
-
-`POST /api/rounds/start`
-
-**Request**
-
-```json
-{
-  "concept_id": "con_101"
-}
-
-```
-
-**Response `200 OK**` *(Redirects Student 2's Workspace to `/investigate/{round_id}`)*
-
-```json
-{
-  "round_id": "rnd_550e8400"
-}
-
-```
-
-### 5. Load Investigation Round State
-
-`GET /api/rounds/{round_id}`
-*(Student 2 serves -> Student 1 renders. Never includes `hidden_answer_key` or `flawed_suspect` prior to submission)*
-
-**Response `200 OK**`
-
-```json
-{
-  "round_id": "rnd_550e8400",
-  "concept_id": "con_101",
-  "concept_title": "TCP 3-Way Handshake",
-  "state": "questioning",
-  "questions_remaining": 3,
-  "suspect_a": {
-    "id": "A",
-    "name": "Omar",
-    "initial_claim": "When the server replies with SYN-ACK, its Acknowledgment number equals the client's initial Sequence number plus 1.",
-    "cited_pages": [4]
-  },
-  "suspect_b": {
-    "id": "B",
-    "name": "Sara",
-    "initial_claim": "The server's SYN-ACK packet echoes the exact client Sequence number in the Acknowledgment field without adding 1 because no data payload was sent.",
-    "cited_pages": [4, 5]
-  },
-  "source_passages": [
-    {
-      "passage_id": "pas_401",
-      "page": 4,
-      "text": "In step 2 (SYN-ACK), the server allocates buffers and variables, and sends a connection-granted segment where acknowledgement_field = client_isn + 1."
-    },
-    {
-      "passage_id": "pas_402",
-      "page": 5,
-      "text": "Even though a SYN segment carries no application data, it consumes one sequence number in the TCP byte-stream space."
-    }
-  ],
-  "application_question": "Suppose a client sends a SYN packet with initial sequence number (ISN) = 100 and the server has its own ISN = 500. What exact SEQ and ACK values must appear in the server's SYN-ACK packet?",
-  "dialogue_history": [],
-  "submission_result": null
-}
-
-```
-
-### 6. Interrogate Suspects (Max 3 Questions)
-
-`POST /api/rounds/{round_id}/ask`
-*(Student 1 sends -> Student 2 enforces `< 3` cap -> Student 3 generates replies)*
-
-**Request**
-
-```json
-{
-  "question": "Does a SYN control flag consume a sequence number even when the payload is empty?"
-}
-
-```
-
-**Response `200 OK**`
-
-```json
-{
-  "turn_number": 1,
-  "questions_remaining": 2,
-  "question": "Does a SYN control flag consume a sequence number even when the payload is empty?",
-  "suspect_a_reply": "Yes, Page 5 explicitly notes that the SYN flag consumes one sequence number, which is why the receiver increments ACK by 1.",
-  "suspect_b_reply": "No, sequence numbers only track actual data bytes. As long as payload length is zero, the sequence counter stays at client_isn.",
-  "cited_pages": [4, 5]
-}
-
-```
-
-*Error `400 Bad Request` (if `questions_asked_count >= 3`):*
-
-```json
-{
-  "error_code": "QUESTION_CAP_REACHED",
-  "message": "Maximum of 3 questions reached for this round. Proceed to diagnosis."
-}
-
-```
-
-### 7. Submit Diagnosis & Application Answer
-
-`POST /api/rounds/{round_id}/submit`
-*(Student 1 sends -> Student 2 routes -> Student 3 grades & reveals answer key)*
-
-**Request**
-
-```json
-{
-  "accused_suspect": "B",
-  "explanation": "Sara is wrong because Page 4 and Page 5 state that a SYN packet consumes one sequence number, so the server must reply with ACK = client_isn + 1.",
-  "application_answer": "The server's SYN-ACK will have SEQ = 500 and ACK = 101."
-}
-
-```
-
-**Response `200 OK**`
-
-```json
-{
-  "concept_completed": true,
-  "application_passed": true,
-  "correct_suspect": "B",
-  "explanation_score": 2,
-  "answer_key": "Sara (Suspect B) confused zero-byte data payloads with SYN control consumption. Page 4 and Page 5 specify that SYN consumes 1 sequence number, requiring ACK = client_isn + 1.",
-  "explanation_feedback": "Spot on! You identified Sara's flaw and referenced Page 4 and Page 5 regarding SYN sequence consumption.",
-  "application_feedback": "Correct! You set the server's SEQ to its own ISN (500) and incremented the client's ISN by 1 for ACK (101).",
-  "source_citations": [4, 5]
-}
-
-```
-
-### 8. Dispute Grading Feedback
-
-`POST /api/rounds/{round_id}/dispute`
-
-**Request**
-
-```json
-{
-  "reason": "MY_EXPLANATION_WAS_ACCURATE",
-  "comment": "I cited Page 4 directly and explained the +1 increment."
-}
-
-```
-
-**Response `200 OK**`
-
-```json
-{
-  "round_id": "rnd_550e8400",
-  "disputed_flag": true
-}
-
-```
+**Reminder:** Due times above are internal team targets introduced in the corrected plan. Confirm actual course submission time separately.

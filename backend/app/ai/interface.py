@@ -4,7 +4,7 @@ from app.ai.schemas import (
     AssessmentResult,
     ConceptMapExtraction,
     DialogueTurn,
-     ExtractedConceptItem,
+    ExtractedConceptItem,
     PassageInput,
     RoundSetup,
     SuspectDialogueResponse,
