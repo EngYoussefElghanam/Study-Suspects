@@ -1,82 +1,97 @@
-# STUDENT 2 | Platform Infrastructure, Workspace & Integration
+# STUDENT 2 | Platform, PDF pipeline and integration - Complete light assignment (A to Z)
 
-**Project:** Study Suspects  
-**Role:** Backend/platform engineer; **integration coordinator**  
-**Start:** 19 Oct 2026  
-**Timezone:** Cairo  
-**Owned paths:** `frontend/src/app/(workspace)/`, `frontend/src/components/workspace/`, `backend/app/api/`, `backend/app/models/`, `backend/app/services/`, `docs/architecture_and_api.md`  
-**Shared (requires reviews):** `backend/app/main.py`, `frontend/src/lib/api.ts`, TypeScript contracts, manifests, CI
+**Role:** Minimal working platform, database/backend APIs, workspace, security, and deployment.  
+**Work target:** **~7 hours per week**, ceiling 8 planned hours. This role is the largest: *ship simple endpoints first; don't overengineer*.  
+**Owned code:** `frontend/src/app/(workspace)/`, `frontend/src/components/workspace/`, `backend/app/api/`, `backend/app/models/`, `backend/app/services/`, `docs/architecture_and_api.md`. **Shared:** `frontend/src/lib/api.ts`, `frontend/src/types/contracts.ts`, app bootstrap and API contract; seek review.
 
-## Mission / final hand-in
-Deliver a secure workspace and reliable API: signup/login, private text-PDF/typed-note upload, source extraction with page numbers, editable concept list, round start, server-owned question counting and grading state, progress/resume, deployment and technical docs. Ensure Student 1's UI and Student 3's AI modules connect cleanly.
+## Your finished deliverable
 
-**Starter included:** runnable FastAPI `/health`, explicit HTTP 501 placeholders for all eight proposed production endpoints, a standalone PDF text parser and tests, and a simple Next.js demo landing page. **No real user authentication, Supabase storage, migrations, database persistence or upload API currently exists.** These are yours to implement.
+A user can authenticate, provide a selectable-text PDF or typed notes, see extracted passages/page references, manage a concept list, launch/resume an investigation, and have all questions/submissions saved securely. API endpoints enforce ownership, a three-question server limit, and hide the answer key before grading. The frontend works on a deployed link, with enough documentation for a teammate to reproduce it.
 
-## Deliverables and dated acceptance gates
+**Time-saving rule:** Use the simplest authorized combination of Supabase Auth, storage/Postgres, FastAPI routes and the existing UI scaffolding. Don't build an alternative authentication system, job queue, or microservice. Where live AI isn't ready, use an **explicitly labeled demo fixture** rather than faking generation.
 
-### R — Tue 20 Oct, 20:00 (handoff 1)
-- [ ] Start backend (`uvicorn app.main:app --reload`) and frontend (`npm run dev`); prove `/health` returns `200` and local demo loads.
-- [ ] Run backend `pytest -q`; ensure frontend `npm run typecheck` runs on clean installation. **Generate and commit `frontend/package-lock.json`** from a successful `npm install` so CI can switch from `npm install` to `npm ci`.
-- [ ] Produce ER diagram for 6 tables and identify all FK relationships, indexes and ownership checks.
-- [ ] Set up Supabase dev project/config instructions for team; create `.env` locally (never commit secrets) and identify Google/email Auth redirect domains.
-- [ ] Decide where source passage IDs are allocated and how document parsing status is represented.
+## Week-by-week checklist
 
-**Handover:** working bootstrap PR, test logs, ER diagram, concise secure-auth integration plan. **Reviewer:** Student 1.
+### 1 - Oct 19-25 | Make tools run + minimum auth (~6-8h)
+- [ ] **Starter verification (2h):** Locally run `npm install`, `npm run typecheck`, `npm run build`, `uvicorn app.main:app --reload`, and `pytest -q`. Commit `frontend/package-lock.json`; never commit `.env`.
+- [ ] **Auth setup (2-3h):** Create/configure Supabase project. Start with **one email sign-in method** (email/password is fine), basic login/logout/session in workspace UI.
+- [ ] **Backend trust (1-2h):** Agree how FastAPI will verify Supabase JWTs and derive user ID; protect a simple test route or produce a short tested proof of verification; share env setup instructions.
+- **Oct 22 early check:** Two servers running; verification summary and any environment blockers.
+- **Oct 25 hand-in:** PR with lockfile, config examples, authentication demo or clearly stated blocker; short start-up instructions. **Accepted when:** someone can run the starter and see whether signed in without secret keys in repo.
 
-### B — Sat 24 Oct, 20:00 (handoff 2)
-- [ ] Create SQLAlchemy models + Alembic initial migration for `users`, `documents`, `source_passages`, `concepts`, `investigation_rounds`, `messages_and_submissions`.
-- [ ] Implement verified Supabase user access token handling in FastAPI; tests reject missing, invalid and expired JWTs. Never accept a user_id supplied by a client.
-- [ ] Create private Storage bucket and write owner-specific access rules; upload API checks MIME/type/signature and **15MB** max size.
-- [ ] Implement PDF/notes extraction via the starter parser; store source passages with stable IDs and correct 1-indexed page numbers; test title slides, scanned-only, bad PDFs.
-- [ ] Build initial workspace auth/upload screens; label concepts as fixture-based/pending until live extraction exists.
+### 2 - Oct 26-31 | Minimal workspace for M1 (~7-8h)
+- [ ] **Document intake (3h):** Wire `POST /api/documents/upload` or safe equivalent to accepted PDF/typed notes; reuse `backend/app/services/pdf_parser.py`. Show extraction preview; reject unusable/image-only input clearly; allow a sparse cover page.
+- [ ] **Concept review (2h):** Implement a simple list/card view showing editable title and linked source page, and a `Start Investigation` action. Use **manual/fixture concepts** when real AI extraction isn't integrated; label them honestly.
+- [ ] **Join flow (1h):** Pass a known round ID from workspace into S1's `/investigate/[roundId]` route. If database isn't ready, demo via fixture; avoid unnecessary migrations now.
+- **Oct 26 hand-in:** Upload/notes -> page-linked concept or explicit fixed sample -> investigation entry route.
+- **Oct 29 freeze; Oct 31 M1:** Authenticate (minimal email login target), show supported upload and concept review, launch one playable fixed-content round. **Accepted when:** this works in one local demo and each mock step is disclosed.
+- **Important scope check:** The earlier proposal describes Google/email login by M1. **Confirm with instructor** whether email-first is acceptable. If not, prioritize Google OAuth over optional workspace styling.
 
-**Handover:** PR, Alembic upgrade output, 4 positive/negative API tests, simple upload-to-passages demo. **Reviewer:** Student 3 (grounding) + Student 1 (workspace UX).
+### 3 - Nov 1-7 | Database + real round routes (~7-8h)
+- [ ] **Persistence (3h):** Create minimum SQLAlchemy models and Alembic migration for user/document/passages/concepts/round/messages-submissions. Reuse project tables; JSON history is acceptable if simple and testable.
+- [ ] **Ownership (2h):** Every document/concept/round route reads verified identity; user A cannot read user B's IDs. Add one cross-user negative test.
+- [ ] **API bridge (2h):** Implement `GET /api/rounds/{id}` and `POST /api/rounds/start` using public REST DTOs matching `docs/API_CONTRACT.md` (not raw AI schemas).
+- **Nov 6 hand-in:** Migration, DB-backed start/GET and one ownership test. **Accepted when:** a signed-in user can create/read their own round and an unrelated user cannot.
+- **Share with S1:** Real base URL and sample GET response. **Share with S3:** normalized passages and error semantics.
 
-### I — Wed 28 Oct, 20:00 (handoff 3)
-- [ ] Implement `GET /api/documents/{id}/concepts`, `PUT /api/concepts/{id}`, `POST /api/rounds/start` with typed responses and authorization checks.
-- [ ] Demonstrate `auth → PDF/notes upload → extracted passages → review/edit concept → launch round` with **a known approved fixture case**. Do not imply arbitrary lectures are AI-extracted yet.
-- [ ] Ensure every query fetches authorized documents/rounds only; test User A cannot read/update User B's documents, concepts or rounds.
-- [ ] Add progress/processing states (`uploaded`, `processing`, `ready`, `failed`) and actionable errors; prevent document processing failures from silently appearing successful.
-- [ ] Coordinate `roundApi` + backend contract integration with Student 1; document remaining 501 endpoints and schedule their real implementation for M2.
+### 4 - Nov 8-14 | Ask/submit, cap, resume (~7-8h)
+- [ ] **Ask endpoint (2-3h):** `POST /api/rounds/{id}/ask` calls S3's dialogue interface. Enforce 3 requests **on server**, with atomic update or lock; accepted question counted exactly once. On LLM failures, do not deduct a question unless a reply was saved.
+- [ ] **Grade endpoint (2h):** `POST /api/rounds/{id}/submit` calls S3's grader, saves the outcome, and only then reveals correct key. Repeated submissions should return saved result without double grading.
+- [ ] **Minimal resume (1-2h):** Retain state and response after reload; expose concept status / active round ID; implement simplest progress summary first.
+- **Nov 11 hand-in:** One real live round, with S1/S3 present to test. **Nov 12-14 freeze.**
+- **Nov 14 M2:** Demonstrate a stored round with safe question cap, live AI replies, separate grading and reload. **Accepted when:** server-side cap and answer privacy work, not just frontend disabling.
 
-**Handover:** PR, screenshots, redacted endpoint payload examples, auth-cross-user tests, gate tracker. **Reviewer:** Student 1 + Student 3.
+### 5 - Nov 15-21 | Finish loose ends and start deployment (~6-7h)
+- [ ] **Progress + dispute (2h):** Simple dashboard listing `not_started`, `completed`, `applied` and active rounds. Implement `POST /api/rounds/{id}/dispute` or defer if formally nonessential.
+- [ ] **Upload safeguards (2h):** Validate type/size and filename; store private user files only, enforce storage policies/ownership; don't log raw student lecture content or OpenAI secrets.
+- [ ] **Preview deployment (2h):** Create Vercel/Railway projects or approved alternatives; set environment variables privately; show backend health and frontend preview URL.
+- **Nov 20 hand-in:** Persisted progress demo, security checklist, preview link. **Accepted when:** round completion survives refresh and cross-user access is blocked.
 
-### M1 — Sat 31 Oct, 18:00
-- [ ] Google/email login and supported upload demo; PDF extraction with pages and editable/approved concepts displayed.
-- [ ] User moves from workspace into Student 1's **fixed-content** round and back. Be clear if concept extraction uses an approved fixture.
-- [ ] API contract examples match actual returned JSON for implemented routes; failure paths tested and explained.
-- [ ] Combined demo reproducible by another team member. No actual service-role secrets in frontend or repository.
+### 6 - Nov 22-28 | Deployed milestone 3 (~6-8h)
+- [ ] **Deploy (3h):** Configure working frontend/backend URLs, CORS, DB/storage, env vars and basic error logging (Sentry if feasible). Verify an unrelated browser can open app.
+- [ ] **Security/regression (2h):** Test expired/invalid JWT, file access between users, source/round ownership, fourth question, repeat submission. Avoid storing secrets in browser.
+- [ ] **API documentation + testing (1-2h):** Document endpoints and setup commands, help observe **around two** volunteer sessions using S3's shared protocol, and pass anonymized notes to S3. Record any known limitations.
+- **Nov 25 hand-in:** Release candidate URL + 3 core test proofs. **Nov 26-28 freeze.**
+- **Nov 28 M3:** Stable live prototype and honest deployment/testing notes. **Accepted when:** all P0 round operations can be completed end-to-end or clearly noted as blocked with static backup ready.
 
-**Deliver:** migration files, running workspace + secure endpoints, integration demo, test logs, updated `docs/architecture_and_api.md`.
+### 7 - Nov 29-Dec 5 | Quality improvements (~3-6h)
+- [ ] Fix only the **top two** backend or deployment issues found in testing (priority: data isolation, lost progress, failed PDF ingestion, broken round). If all are resolved, Google OAuth is a **conditional** final-scope enhancement (confirm requirement with instructor first).
+- [ ] Add/repair regression tests. Confirm clean setup from README.
+- [ ] Complete any rescheduled observation only if the HCI sample is still incomplete; otherwise use this time for regression fixes.
+- **Dec 4 hand-in:** Bug-fix PR, test results and current known-issues list.
 
-### M2 — Sat 14 Nov, 20:00
-- [ ] Connect Student 3's real concept generation, round generation, dialogue and grader into authenticated API services.
-- [ ] Implement GET round, POST ask (cap 3 on server), POST submit (idempotent and stores feedback), POST dispute.
-- [ ] Implement **atomic** question allocation with crash/retry handling; concurrent requests cannot exceed 3 questions or charge twice for the same idempotency key.
-- [ ] Save round/turn/submission progress and build resume dashboard; test refresh and new browser sessions for same authenticated student.
-- [ ] Return answer key **only** after server-side successful submission and enforce ownership throughout.
+### 8 - Dec 6-12 | Docs and demo backup (~3-5h)
+- [ ] Finish architecture and API/database diagrams in `docs/architecture_and_api.md`; explain client/server/AI/storage flow in simple terms.
+- [ ] Document a **fixed-source backup demo** and the exact commands to run it if Wi-Fi, deployment or model quota fails.
+- [ ] Contribute **1-2 presentation slides** covering stack, system flow and privacy/security.
+- **Dec 11 hand-in:** Final documentation section, deployment link and fallback instructions.
 
-### M3 — Sat 28 Nov, 20:00
-- [ ] Deploy Next frontend on Vercel and FastAPI + DB on Railway with SSL and correct production configuration. Keep demo mock routes disabled in production.
-- [ ] Configure Sentry for front/back without logging private lecture passages or API keys.
-- [ ] Add README deployment steps, migration/rollback procedure, production health and failure handling.
-- [ ] Demonstrate tests for unauthorized access, concurrent asks, failed upload, timeouts and resume.
+### 9 - Dec 13-19 | Protected final buffer (~2-4h)
+- [ ] Perform safe redeploy only for critical fixes; check deployed URL, credentials, HTTPS and fallback before dress rehearsal **Dec 16**.
+- [ ] Tag or identify stable release commit; keep temporary demo accounts private.
+- [ ] Recheck on **Dec 18**; explain architecture during **Dec 19** presentation.
 
-## Mandatory API/security scenarios
+## Minimum backend acceptance tests
 
-| ID | Requirement | Pass condition |
-|---|---|---|
-| API-1 | Unauthenticated document fetch | 401, no lecture info |
-| API-2 | User A reads User B document | Denied, zero data |
-| API-3 | Sparse title slide + valid lecture | Accepted, page numbers preserved |
-| API-4 | Pure image/scanned PDF | Clear `NO_USABLE_TEXT` error |
-| API-5 | Simultaneous question #3 and #4 | At most one additional accepted question |
-| API-6 | Retry same submitted diagnosis | Same persisted result, no duplicate charge |
-| API-7 | Before submit GET round | No private rubric or flawed-suspect field |
-| API-8 | Invalid expired JWT | Rejected server-side, even with plausible user_id |
+| Test | Expected |
+|---|---|
+| `/health` | 200 and valid JSON |
+| Upload selectable-text PDF | Page numbers retained, passages saved/visible |
+| Sparse/title PDF page | Still accepted when overall usable text exists |
+| Image-only PDF | Clear unsupported-input error |
+| User B tries User A's doc/round | Denied, no data disclosure |
+| Ask exactly 3 times | Count 3; fourth denied even via raw HTTP |
+| Two simultaneous final asks | No fourth accepted turn |
+| Retry submit after network issue | Same stored grade, no double processing |
+| Fetch before submit | No hidden key, flawed suspect, or private rubric |
+| Refresh completed round | Result/progress preserved |
 
-## Cross-team handoffs
-- By **Oct 20**, give Student 1 real API base URL + documented auth plan; give Student 3 normalized `PassageInput` fields.
-- By **Oct 24**, publish DB schema and extraction shape; confirm Pydantic `app.ai.interface` signature compatibility with Student 3.
-- By **Oct 28**, hold end-to-end rehearsal and explicitly mark mock or live steps; own integration defects and coordination.
-- Review any shared contract or dependency changes from all students promptly. Every checkpoint needs PR, test output, demo and named reviewer.
+## Dependencies and simplifications
+
+- S1 consumes DTOs in `frontend/src/types/contracts.ts`. S3 provides AI functions in `backend/app/ai/interface.py`; **do not wait for real AI to implement dummy-but-contract-correct routes**.
+- If your workload exceeds 8h/week, prioritize **security + supported upload + core REST + persistence**. Postpone Google OAuth (if instructor approves), dashboard decoration, complex monitoring, sophisticated storage background jobs and nonessential views.
+- Complex Alembic refactors, unnecessary service splitting, and implementing a new authentication system are expressly not assigned.
+
+## Hand-in format
+
+One PR/branch or deployed link, command/test evidence, four short status lines, and a handoff note to the member consuming your endpoint. You are **integration coordinator**, not responsible for doing teammates' work for them.

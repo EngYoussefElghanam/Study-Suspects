@@ -1,10 +1,10 @@
-# Study Suspects — corrected team starter (19 October 2026)
+# Study Suspects — corrected starter + LIGHT A-to-Z team plan (19 October 2026)
 
 **Status:** runnable Next.js starter with **one synthetic local investigation demo**; runnable FastAPI health endpoint, PDF parser and tests. **NOT a finished product.** Real authentication, uploads, database persistence and LLM operations are deliberately assigned to the three students and are **not implemented**. The backend returns HTTP 501 for incomplete feature endpoints rather than pretending they're operational.
 
 ## First steps
 
-1. Read [`docs/team/00_START_HERE.md`](docs/team/00_START_HERE.md), then send each teammate their own `docs/team/0X_*.md` assignment.
+1. Read [`docs/team/00_START_HERE.md`](docs/team/00_START_HERE.md) and the full [`master roadmap`](docs/team/04_MASTER_ROADMAP.md). Send each teammate their own `docs/team/0X_*.md` assignment. These lighter weekly tasks replace the earlier overloaded team assignments.
 2. Install **Node.js 20.9+** (22 LTS recommended) and **Python 3.11+**.
 3. Frontend:
 
@@ -81,16 +81,21 @@ docs/gates/                     Checklists and evidence requirements
 - Do **not** represent the TCP fixture as a real lecture extract. Student 3 must replace it with verified PDF-based material.
 - Read [`docs/integration_playbook.md`](docs/integration_playbook.md) for integration workflow and real security requirements.
 
-## Milestones (Africa/Cairo local time)
+## Lighter work plan (supersedes the original gate schedule)
 
-| Gate | Due | Objective |
+**Target:** 6-8 hours per member per week, one weekly hand-in each; reserve Oct 29-31, Nov 12-14, Nov 26-28 for testing and stability. Keep **Nov 29-Dec 18 mainly for user testing, polishing, documentation, coursework revision and presentation practice**. Features not yet live remain explicitly labeled mock. Read the role sheets for every task from start through final presentation.
+
+| Gate | Date | Objective |
 |---|---|---|
-| Recovery Gate | **Oct 20, 2026, 20:00** | Both starters run; verified first seed case handed off; initial wireframes |
-| Build Gate | **Oct 24, 2026, 20:00** | Independently testable vertical slices and five draft fixtures |
-| Integration Gate | **Oct 28, 2026, 20:00** | Full local flow rehearsal and contract/security checks |
-| Milestone 1 | **Oct 31, 2026, 18:00** | Demonstrate fixed-content end-to-end flow plus functioning documented workspace features |
-| Milestone 2 | **Nov 14, 2026, 20:00** | Live AI, backend persistence and usability findings |
-| Milestone 3 | **Nov 28, 2026, 20:00** | Accessibility, validation and safe deployment |
-| Final delivery | **Dec 19, 2026** | University presentation, documentation and final report |
+| First check | **Oct 22** | Each person runs / proves one small thing |
+| M1 integration | **Oct 26-29** | One reviewed seed case and basic workspace joined; feature freeze Oct 29 |
+| Milestone 1 | **Oct 31** | Fixed-content full round and minimal sign-in/PDF/concept workspace (honest mock/live labels) |
+| M2 integration | **Nov 6-11** | Backend persistence and one validated live AI round; feature freeze Nov 12 |
+| Milestone 2 | **Nov 14** | Live dialogue/grading, stored progress, preliminary HCI sessions |
+| M3 release candidate | **Nov 25** | Deployment, accessibility and quality checks; feature freeze Nov 26 |
+| Milestone 3 | **Nov 28** | Stable deployed MVP, 5-8 real usability sessions and validation summary |
+| Revision/report | **Nov 29-Dec 11** | Fixes, user-feedback improvements, report and slides |
+| Dress rehearsals | **Dec 16 / Dec 18** | Final timed demo and backup checks |
+| Final | **Dec 19** | University presentation, report and release |
 
-**Reminder:** Due times above are internal team targets introduced in the corrected plan. Confirm actual course submission time separately.
+**Check actual faculty due times** independently. The earlier team reference demanded Google/email sign-in and five reviewed cases by M1; the lighter plan phases these tasks. Confirm that sequencing with the course instructor instead of misrepresenting them as delivered.

@@ -1,31 +1,42 @@
-# STUDY SUSPECTS — gate tracker
+# Study Suspects | Light-plan gate tracker
 
-Update this file with links to PRs, test outputs, and evidence when each gate is met. `PENDING` is the default; **do not mark complete without review**.
+**Plan version 2.0 (19 Oct 2026).** Enter PR/branch URL and one proof of functionality. Use `PENDING`, `PASS`, `NEEDS FIX` or `BLOCKED`. Times are **team suggestions, Africa/Cairo**, not verified faculty submission cutoffs. **One concise weekly update is enough.**
 
-| Gate (Africa/Cairo) | Student 1 | Student 2 | Student 3 | Integration verdict |
+| Internal check / course gate | Student 1 (UI) | Student 2 (Platform) | Student 3 (AI/HCI) | Full-flow verdict |
 |---|---|---|---|---|
-| R — 20 Oct 20:00 | PENDING | PENDING | PENDING | PENDING |
-| B — 24 Oct 20:00 | PENDING | PENDING | PENDING | PENDING |
-| I — 28 Oct 20:00 | PENDING | PENDING | PENDING | PENDING |
-| M1 — 31 Oct 18:00 | PENDING | PENDING | PENDING | PENDING |
-| M2 — 14 Nov 20:00 | PENDING | PENDING | PENDING | PENDING |
-| M3 — 28 Nov 20:00 | PENDING | PENDING | PENDING | PENDING |
-| Final — 19 Dec | PENDING | PENDING | PENDING | PENDING |
+| Thu **Oct 22** - first check | PENDING | PENDING | PENDING | Not required |
+| Mon **Oct 26** - M1 handoff | PENDING | PENDING | PENDING | PENDING |
+| Thu **Oct 29** - feature freeze/rehearsal | PENDING | PENDING | PENDING | PENDING |
+| Sat **Oct 31** - **M1** | PENDING | PENDING | PENDING | PENDING |
+| Fri **Nov 6** - backend/AI handoff | PENDING | PENDING | PENDING | PENDING |
+| Wed **Nov 11** - M2 integration | PENDING | PENDING | PENDING | PENDING |
+| Sat **Nov 14** - **M2** | PENDING | PENDING | PENDING | PENDING |
+| Fri **Nov 20** - missing MVP features | PENDING | PENDING | PENDING | PENDING |
+| Wed **Nov 25** - release candidate | PENDING | PENDING | PENDING | PENDING |
+| Sat **Nov 28** - **M3** | PENDING | PENDING | PENDING | PENDING |
+| Fri **Dec 4** - quality fixes | PENDING | PENDING | PENDING | PENDING |
+| Fri **Dec 11** - report/slides draft | PENDING | PENDING | PENDING | PENDING |
+| Wed **Dec 16** - dress rehearsal | PENDING | PENDING | PENDING | PENDING |
+| Sat **Dec 19** - **FINAL** | PENDING | PENDING | PENDING | PENDING |
 
-## Gate hand-in template (copy for each person each gate)
-- Student:
-- Gate:
-- PR URL and reviewer:
-- Demonstration video/screenshots link:
-- Commands/tests run and results:
-- Scope completed:
-- Known problems / blockers / dependency owner:
-- Reviewer reproduction outcome: ACCEPTED / NEEDS FIX / BLOCKED
-- Next handoff to teammate:
+## Copy this mini hand-in, not a huge report
 
-## Known starter limitations (baseline)
-- Source fixture is synthetic (Student 3 to replace before R gate approval).
-- Frontend demo session is unauthenticated, ephemeral and meant for **local developer smoke testing only**.
-- Backend real API routes return HTTP 501.
-- No Supabase Auth/Storage, PostgreSQL migrations, user ownership checks, live AI or real user study yet.
-- Mock grading is heuristic and not an actual educational assessment.
+- **Member + date:**
+- **One deliverable done:**
+- **Link / path:**
+- **Proof:** one short reproducible action or test command (UI screenshot where helpful)
+- **Status:** PASS / NEEDS FIX / BLOCKED
+- **Next person who needs it / remaining blocker:**
+- **Hours this week (approx):**
+
+## Security and honesty checks
+
+- [ ] Browser data excludes hidden correct suspect, grading key and rubric before submission.
+- [ ] Demo fixtures are labeled synthetic vs verified lecture-derived; mock vs real AI is never misrepresented.
+- [ ] No API secrets, personally identifying user-testing notes, or unauthorized source lecture uploads in repository.
+- [ ] Supported features demonstrated from a fresh/independent browser or clean setup where appropriate.
+- [ ] Team has verified the actual faculty times and whether phased Google OAuth / five cases are allowed.
+
+## Status as of the new plan
+
+The supplied **starter code** has a local synthetic demo, FastAPI health route, parser and tests. Its real auth, persisted DB, protected REST routes, OpenAI features, real HCI results and live deployment remain assignments, **not completed functionality**. Frontend full build is not yet verified in this environment.
