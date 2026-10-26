@@ -1,21 +1,45 @@
 {
-  "demo-tcp-handshake": {
+  "lecture1-overloading-overriding": {
     "flawed_suspect": "B",
-    "answer_key": "In this synthetic example, Suspect B confuses an empty TCP payload with a SYN flag's consumption of one sequence number. A SYN-ACK has ACK = client ISN + 1.",
-    "source_citations": [1],
+    "answer_key": "Suspect B confuses overloading with overriding. The source defines overloading as methods in the same class with the same name but different signatures, resolved by static binding. It defines overriding as methods with the same signature across a parent and child class, resolved by dynamic binding.",
+    "source_citations": [
+      {
+        "passage_id": "cse223-lecture1-p7-overloading-overriding",
+        "page": 7,
+        "section": "3.8 Overloading versus Overriding"
+      }
+    ],
     "turns": [
       {
-        "suspect_a_reply": "Yes. The SYN uses one sequence number even without application data, so the ACK becomes client ISN + 1.",
-        "suspect_b_reply": "No. In my view only data bytes affect the acknowledgment value; an empty SYN shouldn't increment it."
+        "suspect_a_reply": "Both methods are in Calculator. They have the same name, but their parameter types differ: one takes two ints and the other takes two doubles.",
+        "suspect_b_reply": "I think it is overriding because there are two methods with the same name, so one must be replacing the other."
       },
       {
-        "suspect_a_reply": "Consider client ISN = 100. The server should acknowledge 101.",
-        "suspect_b_reply": "I would keep the acknowledgment at 100 until a data byte arrives."
+        "suspect_a_reply": "The parameter lists are different, so the methods have different signatures. That matches overloading, which the lecture says is resolved by static binding.",
+        "suspect_b_reply": "The important thing is that the method name is the same. I don't think the parameter list changes the classification."
       },
       {
-        "suspect_a_reply": "The source passage states directly that SYN consumes one sequence number.",
-        "suspect_b_reply": "I interpret that differently, since the SYN has no data payload."
+        "suspect_a_reply": "For overriding, the lecture describes a method in a parent class and one in a child class with the same signature. The selected implementation depends on the actual object type.",
+        "suspect_b_reply": "If a child class has a method with the same signature as its parent's method, I'd still call that overloading because the method name is unchanged."
       }
-    ]
+    ],
+    "grading_rubric": {
+      "identified_correct_suspect": {
+        "expected": "B",
+        "points": 1
+      },
+      "explanation_score": {
+        "0": "Does not identify the key distinction, or gives an explanation contradicted by the source.",
+        "1": "Recognizes that the two concepts differ, but misses either the same-class/different-signatures distinction or the parent-child/same-signature distinction, or omits the binding distinction.",
+        "2": "Correctly explains both: overloading uses same class/name with different signatures and static binding; overriding uses parent-child methods with the same signature and dynamic binding."
+      },
+      "application_correctness": {
+        "0": "Misclassifies the Calculator example or gives no usable reason.",
+        "1": "Correctly classifies it as overloading and refers to the different parameter lists; may incompletely explain the parent-child contrast.",
+        "2": "Correctly classifies it as overloading, explains the differing parameter lists, and accurately contrasts it with overriding in a parent-child relationship with the same signature."
+      }
+    },
+    "review_status": "draft_requires_human_review",
+    "source_note": "Page number is the printed page number shown in the extracted lecture text. Verify against the original PDF before submission."
   }
 }
