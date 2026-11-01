@@ -1,6 +1,10 @@
 """Safe scaffold: unimplemented endpoints fail explicitly, never pretend persistence/auth."""
 from fastapi import APIRouter, HTTPException
+from typing import Annotated
 
+from fastapi import Depends
+
+from app.api.auth import CurrentUser, get_current_user
 router = APIRouter()
 
 
@@ -8,6 +12,12 @@ router = APIRouter()
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "study-suspects-api"}
 
+
+@router.get("/api/me", response_model=CurrentUser)
+async def get_my_profile(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> CurrentUser:
+    return user
 
 def todo() -> None:
     raise HTTPException(

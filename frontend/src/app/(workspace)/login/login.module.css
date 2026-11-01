@@ -1,0 +1,611 @@
+/*
+  Study Suspects login — "marked-up homework" direction.
+  Graph-paper page, white sheets, ballpoint-blue ink, and a red pen that
+  appears only where something is wrong. The pen circle is the one
+  memorable moment; everything else stays quiet.
+*/
+
+.shell {
+    --page: #eef2f8;
+    --grid: #d9e1ef;
+    --sheet: #ffffff;
+    --ink: #14213d;
+    --ink-soft: #4a5878;
+    --line: #c9d3e6;
+    --blue: #2446c9;
+    --blue-dark: #1a349a;
+    --red: #d6322b;
+    --green: #1f6b45;
+
+    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-note: "Caveat", "Bradley Hand", cursive;
+
+    min-height: 100vh;
+    min-height: 100svh;
+    background-color: var(--page);
+    background-image:
+        linear-gradient(to right, var(--grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+.container {
+    width: min(1160px, 100%);
+    margin: 0 auto;
+    padding: 0 40px;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Header */
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 28px;
+}
+
+.mark {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    background: var(--sheet);
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.brandName {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+/* Layout */
+
+.layout {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+    align-items: center;
+    column-gap: clamp(32px, 7vw, 88px);
+    padding: 40px 0 48px;
+}
+
+/* Story column */
+
+.headline {
+    margin: 0;
+    max-width: 14ch;
+    font-family: var(--font-display);
+    font-size: clamp(44px, 5.4vw, 76px);
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+}
+
+.description {
+    max-width: 46ch;
+    margin: 22px 0 0;
+    color: var(--ink-soft);
+    font-size: 18px;
+    line-height: 1.55;
+}
+
+/* Example sheet */
+
+.sheet {
+    position: relative;
+    max-width: 520px;
+    margin-top: 40px;
+    padding: 20px 22px 26px;
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 1px 0 rgba(20, 33, 61, 0.06), 0 14px 28px -18px rgba(20, 33, 61, 0.35);
+    transform: rotate(-1deg);
+    /* notebook rules */
+    background-image: repeating-linear-gradient(to bottom,
+            transparent 0,
+            transparent 27px,
+            #e6ecf7 27px,
+            #e6ecf7 28px);
+    background-position: 0 44px;
+}
+
+.sheetTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.caseTitle {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.caseTag {
+    padding: 3px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--sheet);
+    color: var(--ink-soft);
+    font-size: 13px;
+}
+
+.caseQuestion {
+    margin: 18px 0 14px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.statements {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+.statement {
+    padding: 12px 14px 14px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--sheet);
+}
+
+.suspectName {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--ink-soft);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.statement p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+/* The red-pen circle: drawn once on load */
+
+.flaw {
+    position: relative;
+    display: inline-block;
+}
+
+.pen {
+    position: absolute;
+    left: -9px;
+    top: -9px;
+    width: calc(100% + 18px);
+    height: calc(100% + 18px);
+    overflow: visible;
+    pointer-events: none;
+}
+
+.pen path {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 0.8s 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.margin {
+    position: absolute;
+    right: 26px;
+    bottom: -6px;
+    margin: 0;
+    color: var(--red);
+    font-family: var(--font-note);
+    font-size: 24px;
+    line-height: 1;
+    transform: rotate(-3deg);
+    opacity: 0;
+    animation: fadeIn 0.4s 1.2s ease forwards;
+}
+
+.steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin: 44px 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+    color: var(--ink-soft);
+    font-size: 15px;
+}
+
+.steps li {
+    counter-increment: step;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.steps li::before {
+    content: counter(step);
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--ink-soft);
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* Auth card */
+
+.authCard {
+    width: 100%;
+    padding: clamp(26px, 3vw, 40px);
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 1px 0 rgba(20, 33, 61, 0.06), 0 24px 48px -28px rgba(20, 33, 61, 0.4);
+}
+
+.cardTitle {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(30px, 3vw, 38px);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+}
+
+.cardSub {
+    margin: 8px 0 28px;
+    color: var(--ink-soft);
+    font-size: 16px;
+}
+
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.field label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.field input {
+    width: 100%;
+    min-height: 50px;
+    padding: 12px 14px;
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+    background: #fbfcfe;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field input::placeholder {
+    color: #8592ad;
+}
+
+.field input:hover:not(:disabled) {
+    border-color: #a9b8d6;
+}
+
+.field input:focus {
+    outline: 0;
+    border-color: var(--blue);
+    background: var(--sheet);
+    box-shadow: 0 0 0 3px rgba(36, 70, 201, 0.18);
+}
+
+.field input[aria-invalid="true"] {
+    border-color: var(--red);
+}
+
+.field input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.passwordWrap {
+    position: relative;
+}
+
+.passwordWrap input {
+    padding-right: 52px;
+}
+
+.visibilityButton {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+
+.visibilityButton:hover:not(:disabled) {
+    color: var(--ink);
+    background: #eef2f8;
+}
+
+.visibilityButton:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Buttons */
+
+.primaryButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    margin-top: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--blue);
+    color: #ffffff;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.primaryButton svg {
+    transition: transform 0.15s;
+}
+
+.primaryButton:hover:not(:disabled) {
+    background: var(--blue-dark);
+}
+
+.primaryButton:hover:not(:disabled) svg:not(.spin) {
+    transform: translateX(3px);
+}
+
+.primaryButton:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.secondaryButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+    background: var(--sheet);
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.secondaryButton:hover:not(:disabled) {
+    border-color: #a9b8d6;
+    background: #f6f8fc;
+}
+
+.secondaryButton:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* Feedback */
+
+.feedback {
+    margin: 20px 0 0;
+    padding: 12px 14px;
+    border-left: 3px solid;
+    border-radius: 4px;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.feedbackError {
+    color: #9d1f19;
+    background: #fdeceb;
+    border-color: var(--red);
+}
+
+.feedbackSuccess {
+    color: var(--green);
+    background: #e8f4ed;
+    border-color: var(--green);
+}
+
+/* Signed-in + checking states */
+
+.accountPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 22px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fbfcfe;
+    overflow-wrap: anywhere;
+}
+
+.accountPanel span {
+    color: var(--ink-soft);
+    font-size: 13px;
+}
+
+.accountPanel strong {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.checking {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 120px;
+    color: var(--ink-soft);
+}
+
+.checking p {
+    margin: 0;
+}
+
+.spin {
+    animation: spin 0.8s linear infinite;
+}
+
+/* Footer */
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 0 26px;
+    color: var(--ink-soft);
+    font-size: 14px;
+}
+
+/* Focus (visible on every control) */
+
+:where(.shell) button:focus-visible,
+:where(.shell) a:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 3px;
+}
+
+/* Motion */
+
+@keyframes draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes fadeIn {
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+    .container {
+        padding: 0 24px;
+    }
+
+    .layout {
+        grid-template-columns: 1fr;
+        max-width: 540px;
+        margin: 0 auto;
+        row-gap: 40px;
+        padding-top: 28px;
+    }
+
+    /* On small screens the sign-in form comes first */
+    .authArea {
+        order: -1;
+    }
+
+    .headline {
+        font-size: clamp(38px, 9vw, 54px);
+    }
+
+    .description {
+        font-size: 17px;
+    }
+}
+
+@media (max-width: 520px) {
+    .container {
+        padding: 0 16px;
+    }
+
+    .statements {
+        grid-template-columns: 1fr;
+    }
+
+    .sheet {
+        padding: 16px 16px 30px;
+        transform: none;
+    }
+
+    .margin {
+        right: 16px;
+    }
+
+    .footer {
+        flex-direction: column;
+        gap: 4px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pen path {
+        animation: none;
+        stroke-dashoffset: 0;
+    }
+
+    .margin {
+        animation: none;
+        opacity: 1;
+    }
+
+    .primaryButton svg,
+    .field input {
+        transition: none;
+    }
+}
