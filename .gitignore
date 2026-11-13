@@ -113,3 +113,5 @@ logs/
 # README.md
 # .env.example
 # .env.local.example
+# Private upload directory used by Student 2 local backend
+private_uploads/

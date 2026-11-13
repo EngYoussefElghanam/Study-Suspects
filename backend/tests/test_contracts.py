@@ -13,10 +13,10 @@ def test_health():
     assert client.get("/health").json()["status"] == "ok"
 
 
-def test_scaffold_does_not_fake_live_round():
+def test_live_round_is_private_by_default():
     result = client.get("/api/rounds/example")
-    assert result.status_code == 501
-    assert result.json()["detail"]["error_code"] == "NOT_IMPLEMENTED"
+    assert result.status_code == 401
+    assert result.json()["error_code"] == "HTTP_ERROR"
 
 
 def test_openai_models_have_no_omissible_fields():
