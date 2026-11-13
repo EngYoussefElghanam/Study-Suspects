@@ -9,6 +9,7 @@ MIN_DOCUMENT_CHARACTERS = 80
 
 @dataclass(frozen=True)
 class ExtractedPassage:
+    passage_id: str
     page_number: int
     text_content: str
 
@@ -19,12 +20,20 @@ class ExtractionError(ValueError):
         self.code = code
 
 
-def _split_into_passages(text: str, page_number: int) -> Iterable[ExtractedPassage]:
-    """Keep page metadata; paragraphs are a baseline for later semantic chunking."""
-    for paragraph in text.split("\n\n"):
+def _split_into_passages(
+    text: str,
+    page_number: int
+) -> Iterable[ExtractedPassage]:
+
+    for index, paragraph in enumerate(text.split("\n\n"), start=1):
         clean = " ".join(paragraph.split())
+
         if clean:
-            yield ExtractedPassage(page_number=page_number, text_content=clean)
+            yield ExtractedPassage(
+                passage_id=f"page-{page_number}-passage-{index}",
+                page_number=page_number,
+                text_content=clean
+            )
 
 
 def extract_pdf_passages(data: bytes) -> list[ExtractedPassage]:
