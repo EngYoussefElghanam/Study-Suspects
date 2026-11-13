@@ -1,5 +1,5 @@
 from app.ai.schemas import ConceptMapExtraction, RoundSetup
-from app.ai.functions import extract_concepts, generate_investigation_round
+from app.ai.interface import extract_concepts, generate_investigation_round
 
 
 def test_concept_map_structured_output(sample_passages):
