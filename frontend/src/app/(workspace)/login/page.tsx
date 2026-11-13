@@ -29,7 +29,11 @@ function friendlyAuthError(error: { code?: string; status?: number }): string {
 }
 
 export default function LoginPage() {
-    const [supabase] = useState(createClient);
+    const [supabase] = useState(() => (
+        process.env.NEXT_PUBLIC_SUPABASE_URL &&
+        (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    ) ? createClient() : null);
+    const [register, setRegister] = useState(false);
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -40,6 +44,12 @@ export default function LoginPage() {
     const [isError, setIsError] = useState(false);
 
     useEffect(() => {
+        if (!supabase) {
+            setChecking(false);
+            setMessage("Supabase isn't configured. Add the Supabase URL and publishable key to frontend/.env.local.");
+            setIsError(true);
+            return;
+        }
         let active = true;
 
         void supabase.auth
@@ -69,26 +79,39 @@ export default function LoginPage() {
 
     async function handleLogin(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (loading) return;
+        if (loading || !supabase) return;
 
         setLoading(true);
         setMessage("");
         setIsError(false);
 
         try {
-            const { data, error } = await supabase.auth.signInWithPassword({
-                email: email.trim(),
-                password,
-            });
-
-            if (error) {
-                setMessage(friendlyAuthError(error));
-                setIsError(true);
-                setPassword("");
+            if (register) {
+                if (password.length < 8) {
+                    setMessage("Use a password of at least 8 characters.");
+                    setIsError(true);
+                } else {
+                    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+                    if (error) {
+                        setMessage("Couldn't create the account. Check your email and password or try again.");
+                        setIsError(true);
+                    } else {
+                        setUserEmail(data.session?.user.email ?? null);
+                        setPassword("");
+                        setMessage(data.session ? "Account created. Welcome!" : "Check your email for a confirmation link, then sign in.");
+                    }
+                }
             } else {
-                setUserEmail(data.user?.email ?? email.trim());
-                setPassword("");
-                setMessage("Signed in. Welcome back.");
+                const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+                if (error) {
+                    setMessage(friendlyAuthError(error));
+                    setIsError(true);
+                    setPassword("");
+                } else {
+                    setUserEmail(data.user?.email ?? email.trim());
+                    setPassword("");
+                    setMessage("Signed in. Welcome back.");
+                }
             }
         } catch {
             setMessage("Can’t reach the server. Check your connection and try again.");
@@ -98,8 +121,25 @@ export default function LoginPage() {
         }
     }
 
+    async function handleGoogle() {
+        if (loading || !supabase) return;
+        setLoading(true);
+        setMessage("");
+        try {
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: "google",
+                options: { redirectTo: `${window.location.origin}/` },
+            });
+            if (error) throw error;
+        } catch {
+            setMessage("Google sign-in could not start. Make sure the Google provider and redirect URL are configured in Supabase.");
+            setIsError(true);
+            setLoading(false);
+        }
+    }
+
     async function handleLogout() {
-        if (loading) return;
+        if (loading || !supabase) return;
         setLoading(true);
         setMessage("");
         setIsError(false);
@@ -226,8 +266,8 @@ export default function LoginPage() {
                                 </div>
                             ) : (
                                 <>
-                                    <h2 className={styles.cardTitle}>Sign in</h2>
-                                    <p className={styles.cardSub}>Your next investigation is waiting.</p>
+                                    <h2 className={styles.cardTitle}>{register ? "Create account" : "Sign in"}</h2>
+                                    <p className={styles.cardSub}>{register ? "Sign up with email or use Google." : "Your next investigation is waiting."}</p>
 
                                     <form className={styles.form} onSubmit={handleLogin} aria-busy={loading}>
                                         <div className={styles.field}>
@@ -254,7 +294,7 @@ export default function LoginPage() {
                                                 <input
                                                     id="study-password"
                                                     type={showPassword ? "text" : "password"}
-                                                    autoComplete="current-password"
+                                                    autoComplete={register ? "new-password" : "current-password"}
                                                     required
                                                     value={password}
                                                     disabled={loading}
@@ -280,7 +320,7 @@ export default function LoginPage() {
                                         </div>
 
                                         <button type="submit" className={styles.primaryButton} disabled={loading}>
-                                            <span>{loading ? "Signing in…" : "Sign in"}</span>
+                                            <span>{loading ? "Working…" : (register ? "Create account" : "Sign in")}</span>
                                             {loading ? (
                                                 <LoaderCircle size={18} className={styles.spin} aria-hidden="true" />
                                             ) : (
@@ -288,6 +328,14 @@ export default function LoginPage() {
                                             )}
                                         </button>
                                     </form>
+                                    <div className="mt-4 space-y-3">
+                                        <button type="button" className={styles.secondaryButton} disabled={loading || !supabase} onClick={() => void handleGoogle()}>
+                                            Continue with Google
+                                        </button>
+                                        <button type="button" className="text-sm text-indigo-700 underline underline-offset-4" disabled={loading} onClick={() => { setRegister(v => !v); setMessage(""); setIsError(false); }}>
+                                            {register ? "Already have an account? Sign in" : "New here? Create an account"}
+                                        </button>
+                                    </div>
                                 </>
                             )}
 

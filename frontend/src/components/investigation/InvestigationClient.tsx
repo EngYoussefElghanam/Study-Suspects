@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { roundApi } from "@/lib/api";
+import { roundApi, dataMode } from "@/lib/api";
 import { SourceDrawer } from "./SourceDrawer";
 import { SuspectArena } from "./SuspectArena";
 import { DiagnosisModal } from "./DiagnosisModal";
@@ -27,7 +27,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
       <div><Link href="/" className="text-sm text-royal underline">← Workspace</Link><h1 className="text-3xl font-bold mt-2">{data.concept_title}</h1><p className="text-slate-600">Questions remaining: <strong>{data.questions_remaining}/3</strong></p></div>
       {!ended && <button className="secondary" onClick={()=>setReady(true)}>Ready to Diagnose</button>}
     </header>
-    <p className="rounded-lg bg-amber-50 text-amber-900 border border-amber-200 p-3 text-sm">Local scaffold demonstration only. The dialogue and feedback are canned, not AI-generated. Source text is synthetic.</p>
+    {dataMode === "mock" && <p className="rounded-lg bg-amber-50 text-amber-900 border border-amber-200 p-3 text-sm">Local synthetic demo only. Dialogue and grading are canned, not AI-generated. In live mode use your own uploaded lecture.</p>}
     <SuspectArena a={data.suspect_a} b={data.suspect_b} history={data.dialogue_history}/>
     <SourceDrawer passages={data.source_passages}/>
     {!ready && !ended && <form className="panel space-y-3" onSubmit={e=>{e.preventDefault();ask.mutate();}}>
