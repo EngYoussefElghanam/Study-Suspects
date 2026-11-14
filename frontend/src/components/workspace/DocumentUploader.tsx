@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { Upload, FileText, LoaderCircle, ArrowRight } from "lucide-react";
-import styles from "@/app/(workspace)/login/login.module.css"; // Reusing the exact design system
+import styles from "@/app/(workspace)/login/login.module.css";
+import { workspaceApi } from "@/lib/api";
 
 export function DocumentUploader() {
     const [mode, setMode] = useState<"file" | "text">("file");
@@ -37,26 +38,8 @@ export function DocumentUploader() {
         }
 
         try {
-            // Extract the Supabase JWT from cookies
-            const tokenMatch = document.cookie.match(/sb-[a-z0-9]+-auth-token=([^;]+)/);
-            let token = "";
-            if (tokenMatch) {
-                const sessionData = JSON.parse(decodeURIComponent(tokenMatch[1]));
-                token = sessionData.access_token || "";
-            }
-
-            const res = await fetch("http://localhost:8000/api/documents/upload", {
-                method: "POST",
-                headers: { "Authorization": `Bearer ${token}` },
-                body: formData
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail?.message || "Upload failed");
-            }
-
-            setMessage("Lecture processed successfully! Concepts are ready for review.");
+            await workspaceApi.upload(formData);
+            setMessage("Lecture saved. Review the created concepts in your workspace.");
             setTitle("");
             setFile(null);
             setRawText("");

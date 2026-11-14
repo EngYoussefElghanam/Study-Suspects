@@ -6,14 +6,20 @@
     "state": "questioning",
     "questions_remaining": 3,
     "suspect_a": {
-      "id": "A", "name": "Omar",
+      "id": "A",
+      "name": "Omar",
       "initial_claim": "The server acknowledges the client's SYN with ACK equal to the client's initial sequence number plus one.",
-      "cited_pages": [1]
+      "cited_pages": [
+        1
+      ]
     },
     "suspect_b": {
-      "id": "B", "name": "Sara",
+      "id": "B",
+      "name": "Sara",
       "initial_claim": "The SYN contains no data payload, so the server should acknowledge exactly the client's initial sequence number.",
-      "cited_pages": [1]
+      "cited_pages": [
+        1
+      ]
     },
     "source_passages": [
       {
@@ -23,6 +29,40 @@
       }
     ],
     "application_question": "A client sends SYN with initial sequence number 100. The server's initial sequence number is 500. What SEQ and ACK values belong in the server's SYN-ACK?",
+    "dialogue_history": [],
+    "submission_result": null
+  },
+  "lecture1-overloading-overriding": {
+    "round_id": "lecture1-overloading-overriding",
+    "concept_id": "cse223-overloading-overriding",
+    "concept_title": "Overloading vs. Overriding",
+    "state": "questioning",
+    "questions_remaining": 3,
+    "suspect_a": {
+      "id": "A",
+      "name": "Mariam",
+      "initial_claim": "Overloading means methods in the same class share a name but have different parameter lists. The compiler resolves the choice using static binding.",
+      "cited_pages": [
+        7
+      ]
+    },
+    "suspect_b": {
+      "id": "B",
+      "name": "Karim",
+      "initial_claim": "Overloading happens when a child class defines a method with the same signature as a method in its parent. The implementation is selected according to the actual object's type.",
+      "cited_pages": [
+        7
+      ]
+    },
+    "source_passages": [
+      {
+        "passage_id": "cse223-lecture1-p7-overloading-overriding",
+        "page": 7,
+        "section": "3.8 Overloading versus Overriding",
+        "text": "Overloading involves two or more methods in the same class with the same name but different signatures. It lets you offer a similar operation in different ways for different data. Overloading is resolved by static binding. Overriding involves two methods with the same signature, one in a parent class and one in a child class. It lets you give a similar operation different behaviour for different object types. Overriding is resolved by dynamic binding."
+      }
+    ],
+    "application_question": "Consider this Java code: class Calculator { int add(int a, int b) { return a + b; } double add(double a, double b) { return a + b; } }. Is this overloading or overriding? Explain using the method signatures. Then state how the situation would differ if a child class redefined a parent method with the same signature.",
     "dialogue_history": [],
     "submission_result": null
   }

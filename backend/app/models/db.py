@@ -1,5 +1,8 @@
 """Single SQLAlchemy session boundary. PostgreSQL in production, SQLite for local development."""
 import os
+from dotenv import load_dotenv
+
+load_dotenv()  # .env is local-only; actual environment variables take priority.
 from functools import lru_cache
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker

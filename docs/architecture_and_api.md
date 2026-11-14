@@ -1,4 +1,4 @@
-# Study Suspects — Student 2 platform architecture (13 Nov 2026)
+# Study Suspects — Platform & provider-independent AI architecture (14 Nov 2026)
 
 ## Implemented data flow
 
@@ -15,14 +15,14 @@ SQLAlchemy session → PostgreSQL production / SQLite local → six tables
    │
    ├── document upload → PyMuPDF → per-page passages → draft concepts
    │                                         └── optional Student 3 AI extraction
-   ├── start round → Student 3 ai.generate_investigation_round → private RoundSetup in DB
-   ├── ask → atomic SQL counter check → Student 3 ai.generate_suspect_replies → saved turn
-   └── submit → serialized grading → Student 3 ai.grade_submission → saved result
+   ├── start round → provider-neutral ai.generate_investigation_round → private RoundSetup in DB
+   ├── ask → atomic SQL counter check → provider-neutral ai.generate_suspect_replies → saved turn
+   └── submit → serialized grading → provider-neutral ai.grade_submission → saved result
    ▼
 ONLY public REST fields return to the browser; private setup/rubric is never serialized before grading.
 ```
 
-Student 3 owns `backend/app/ai/` and is responsible for implementing the four functions that currently raise `NotImplementedError`. Set `AI_MODE=disabled` until their verified functions are supplied. In disabled mode, uploaded documents produce **clearly labeled, unapproved manual source-review drafts**; attempts to start AI investigations return `503 AI_NOT_READY` rather than inventing output. The standalone Next.js fixture at `/investigate/demo-tcp-handshake` is a separate, clearly labeled synthetic developer demo (`NEXT_PUBLIC_DATA_MODE=mock`).
+The four AI functions are implemented behind the provider-neutral `backend/app/ai/providers.py` boundary. No SDK or credentials are created during import. Use `AI_MODE=live`, `AI_PROVIDER`, `AI_MODEL`, and provider credentials to enable real calls. `CONCEPT_EXTRACTION_MODE=manual` creates **labeled, unapproved drafts** even when AI rounds are enabled; `=ai` requests automatic extraction. Without real AI configuration, rounds return explicit 503 errors, never fake 200 responses. The Next.js `/investigate/demo-tcp-handshake` case remains an explicitly synthetic, development-only fallback (`NEXT_PUBLIC_DATA_MODE=mock`). See [AI_PROVIDERS.md](AI_PROVIDERS.md).
 
 ## Database, persistence and migration
 
@@ -44,7 +44,7 @@ Schema is in `backend/app/models/entities.py`, generated through Alembic revisio
 - `RoundSetup` (misconception, flawed suspect, source proof) is in `investigation_rounds.private_setup` and cannot appear in GET or ask responses. After submission, a stored public grade with `answer_key` can be returned only to the verified round owner.
 - Ask uses a conditional, atomic DB update to reserve one question; rollback if the AI call or page validation fails. PostgreSQL row locking/SQLite writer lock prevents a fourth simultaneous turn. Optional `Idempotency-Key` replay keys are stored in private dialogue history and deduplicated under the write lock.
 - Submit locks its round, returns a previously saved grade on retry, and commits grade and progress together. Disputes require a submitted round and are saved separately.
-- API inputs use Pydantic validation; failure responses contain concise codes and no lecture content, submitted responses, prompts or tokens. Frontend never sends service role or OpenAI keys.
+- API inputs use Pydantic validation; failure responses contain concise codes and no lecture content, submitted responses, prompts or tokens. Frontend never sends service-role or AI provider keys.
 
 ## Implemented REST routes
 
@@ -69,7 +69,7 @@ The TypeScript contract remains `frontend/src/types/contracts.ts`; internal AI s
 
 ## Validation evidence and outstanding external dependencies
 
-- 21 backend pytest tests pass in this snapshot, including two simultaneous ask tests, cross-account access denial, duplicate submission, source page validation, PDF parsing, and failed AI rollback. `alembic upgrade head` succeeded locally on SQLite.
-- Tests use intentionally stubbed Student 3 functions to verify the **platform boundary**, not real model reliability or model API access. Integration with true OpenAI functions cannot be verified until Student 3 finishes implementation.
+- 38 backend pytest tests pass in this snapshot, including two simultaneous ask tests, cross-account access denial, duplicate submission, source page validation, PDF parsing, and failed AI rollback. `alembic upgrade head` succeeded locally on SQLite.
+- Tests use deterministic fake providers to validate the AI transport contract and API/database integration; they do **not** prove any live provider account or model reliably produces correct educational output.
 - Environment variables/Supabase project, Google provider, private storage bucket, live API keys, PostgreSQL service, Vercel/Railway deployment, and production Sentry have **not been provisioned** in this local snapshot.
 - Frontend TypeScript/Next build needs a network-enabled `npm ci` (npm installation is incomplete in the execution environment); run `npm run typecheck && npm run build` on your machine before deployment.

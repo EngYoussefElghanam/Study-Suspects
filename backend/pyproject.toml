@@ -9,6 +9,7 @@ description = "Study Suspects FastAPI application scaffold"
 requires-python = ">=3.11"
 dependencies = [
   "httpx>=0.27,<1",
+  "python-dotenv>=1,<2",
   "fastapi>=0.115,<1",
   "uvicorn[standard]>=0.30,<1",
   "pydantic>=2.9,<3",
@@ -20,10 +21,11 @@ dependencies = [
   "alembic>=1.13,<2",
   "PyJWT[crypto]>=2.9,<3",
   "supabase>=2.8,<3",
-  "openai>=1.50,<3",
 ]
 
 [project.optional-dependencies]
+# Optional universal provider transport (Anthropic, Bedrock, Azure, Vertex etc.).
+ai-extra = ["litellm>=1.65,<2"]
 dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.7,<1"]
 
 [tool.setuptools.packages.find]

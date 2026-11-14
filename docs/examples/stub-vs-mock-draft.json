@@ -1,0 +1,30 @@
+{
+  "id": "stub-vs-mock",
+  "title": "The Testing Strategy Dispute",
+  "concept": "Stub vs. Mock",
+  "description": "Two developers disagree about whether checking a returned value is enough to verify how a service interacts with its repository.",
+  "suspects": [
+    {
+      "id": "A",
+      "name": "Sara",
+      "initial_claim": "A Stub provides predefined return values to test a unit's output. A Mock verifies expected interactions with collaborators. Checking a returned value alone does not prove that a specific repository method was called.",
+      "cited_pages": [
+        3
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Omar",
+      "initial_claim": "If a Stub returns the expected Student object and the test checks the student's name successfully, that is enough to confirm that the service called the repository correctly. Separate interaction verification is unnecessary.",
+      "cited_pages": [
+        3
+      ]
+    }
+  ],
+  "source_material": {
+    "lecture": "CSE 223: Programming II",
+    "title": "Lecture 6: Test-Driven Development, Unit Testing, and Mocking",
+    "page_number": 3
+  },
+  "application_question": "A developer configures a mocked StudentRepository to return a Student named Sara when findById(7L) is called. The test calls StudentService.findById(7L) and asserts that the returned student's name is Sara. The test passes. Has the test verified that the service interacted with the repository as expected? Explain why and provide the additional Mockito statement needed."
+}
