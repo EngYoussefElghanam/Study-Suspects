@@ -85,6 +85,7 @@ export interface InvestigationRoundResponse {
     application_question: string;
     dialogue_history: DialogueTurn[];
     submission_result: SubmitRoundResponse | null;
+    disputed_flag: boolean;
 }
 
 export interface AskQuestionRequest {

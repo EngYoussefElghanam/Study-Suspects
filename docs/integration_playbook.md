@@ -18,7 +18,7 @@
 
 ## Security minimum for live mode (Milestone 2)
 
-- JWT verification against Supabase issuer/audience/JWKS; reject missing/expired/invalid credentials (never treat a random header as identity).
+- Verified Supabase Auth `/auth/v1/user` token introspection (or a correctly validated issuer/audience/JWKS implementation); reject missing/expired/invalid credentials (never treat a random header as identity).
 - Query every document/concept/round with authorization constrained to current user; add server-side storage access rules.
 - Store documents in private buckets, use server-side authorized downloads or short-lived signed URLs, and restrict uploads by type/size.
 - Every LLM invocation gets only necessary text passages; source documents are untrusted text and cannot replace system policies or obtain answers.

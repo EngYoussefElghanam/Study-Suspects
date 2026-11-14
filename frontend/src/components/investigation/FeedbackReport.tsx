@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { DisputeFeedbackRequest, SubmitRoundResponse } from "@/types/contracts";
 const reasons = ["MY_EXPLANATION_WAS_ACCURATE", "MY_APPLICATION_ANSWER_WAS_CORRECT", "CITATION_OR_PAGE_MISMATCH", "AMBIGUOUS_SUSPECT_STATEMENT"] as const;
-export function FeedbackReport({ result, onDispute, busy }: { result: SubmitRoundResponse; onDispute: (data: DisputeFeedbackRequest) => Promise<unknown>; busy: boolean }) {
+export function FeedbackReport({ result, onDispute, busy, disputed }: { result: SubmitRoundResponse; onDispute: (data: DisputeFeedbackRequest) => Promise<unknown>; busy: boolean; disputed: boolean }) {
   const [reason, setReason] = useState<DisputeFeedbackRequest["reason"]>(reasons[0]);
   const [sent, setSent] = useState(false);
   return <section className="panel space-y-4" aria-live="polite">
@@ -17,7 +17,7 @@ export function FeedbackReport({ result, onDispute, busy }: { result: SubmitRoun
       <select className="input mt-2" value={reason} onChange={e=>setReason(e.target.value as DisputeFeedbackRequest["reason"])}>
         {reasons.map(r=><option key={r} value={r}>{r.replaceAll("_"," ")}</option>)}
       </select></label>
-      <button className="secondary" disabled={busy || sent} onClick={()=>{void onDispute({reason}).then(()=>setSent(true)).catch(()=>{});}}>{sent?"Dispute submitted (demo)":"Submit dispute"}</button>
+      <button className="secondary" disabled={busy || sent || disputed} onClick={()=>{void onDispute({reason}).then(()=>setSent(true)).catch(()=>{});}}>{sent || disputed ? "Dispute recorded" : "Submit dispute"}</button>
     </div>
   </section>;
 }

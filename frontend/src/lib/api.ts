@@ -55,9 +55,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const roundApi = {
   get: (id: string) => call<InvestigationRoundResponse>(`/rounds/${encodeURIComponent(id)}`),
-  ask: (id: string, data: AskQuestionRequest) => call<AskQuestionResponse>(`/rounds/${encodeURIComponent(id)}/ask`, {
+  ask: (id: string, data: AskQuestionRequest, requestKey: string) => call<AskQuestionResponse>(`/rounds/${encodeURIComponent(id)}/ask`, {
     method: "POST", body: JSON.stringify(data),
-    headers: { "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Idempotency-Key": requestKey },
   }),
   submit: (id: string, data: SubmitRoundRequest) => call<SubmitRoundResponse>(`/rounds/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify(data) }),
   dispute: (id: string, data: DisputeFeedbackRequest) => call<{round_id: string; disputed_flag: boolean}>(`/rounds/${encodeURIComponent(id)}/dispute`, { method: "POST", body: JSON.stringify(data) }),

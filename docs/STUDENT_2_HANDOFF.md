@@ -1,3 +1,5 @@
+> **Updated 14 November 2026:** This earlier Student 2 handoff is archived for historical context. The actual latest setup guide is [RUN_MAC_WINDOWS.md](RUN_MAC_WINDOWS.md); provider/model switching is documented in [AI_PROVIDERS.md](AI_PROVIDERS.md). The four AI functions are now implemented (offline tests passing), so statements below about missing stubs and 21 tests are outdated. Do not use the old environment variable instructions.
+
 # Student 2 — ready-to-run handoff (November 13, 2026)
 
 This ZIP contains **Student 2's platform implementation**. It is not yet a complete *live AI* product: Student 3 must implement the four `backend/app/ai/interface.py` functions, and you must configure external services. The Next.js synthetic mock remains intentionally available.

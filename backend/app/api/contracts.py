@@ -86,6 +86,7 @@ class InvestigationRoundResponse(BaseModel):
     application_question: str
     dialogue_history: list[DialogueTurnDTO]
     submission_result: SubmitRoundResponse | None
+    disputed_flag: bool = False
 
 
 class AskQuestionRequest(BaseModel):

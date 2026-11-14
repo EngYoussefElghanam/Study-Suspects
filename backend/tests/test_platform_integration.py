@@ -37,6 +37,8 @@ def env(tmp_path: Path, monkeypatch):
     monkeypatch.setenv('STORAGE_BACKEND', 'local')
     monkeypatch.setenv('APP_ENV', 'development')
     monkeypatch.setenv('AI_MODE', 'disabled')
+    # Tests must not inherit CONCEPT_EXTRACTION_MODE=manual from the developer's .env.
+    monkeypatch.setenv('CONCEPT_EXTRACTION_MODE', 'manual')
     with TestClient(app) as client:
         yield client, identity, monkeypatch, tmp_path
     app.dependency_overrides.clear()
@@ -82,6 +84,8 @@ def fake_ai(env):
     monkeypatch.setattr(ai, 'generate_suspect_replies', ask)
     monkeypatch.setattr(ai, 'grade_submission', grade)
     monkeypatch.setenv('AI_MODE', 'live')
+    # These tests explicitly exercise AI extraction; the user-facing demo uses manual mode.
+    monkeypatch.setenv('CONCEPT_EXTRACTION_MODE', 'ai')
     return calls
 
 
@@ -189,6 +193,7 @@ def test_real_api_boundary_round_cap_resume_submit_retry_and_privacy(env, fake_a
     assert progress['concepts_completed'] == 1 and progress['concepts_applied'] == 1
     dispute = client.post(f'/api/rounds/{round_id}/dispute', json={'reason':'MY_EXPLANATION_WAS_ACCURATE', 'comment':'please check'})
     assert dispute.status_code == 200 and dispute.json()['disputed_flag']
+    assert client.get(f'/api/rounds/{round_id}').json()['disputed_flag'] is True
     assert client.post(f'/api/rounds/{round_id}/ask', json={'question':'after submit'}).status_code == 409
 
 
@@ -292,3 +297,76 @@ def test_invalid_ai_citation_rolls_back_question(env, fake_ai):
     resp = client.post(f'/api/rounds/{rid}/ask', json={'question': 'What happens?'})
     assert resp.status_code == 422 and resp.json()['error_code'] == 'UNGROUNDED_AI_OUTPUT'
     assert client.get(f'/api/rounds/{rid}').json()['questions_remaining'] == 3
+
+
+def test_provider_independent_full_live_flow(env, monkeypatch):
+    """Actual AI interface functions, DB, HTTP and UI contracts working together, offline provider."""
+    client, _, _, _ = env
+    from app.ai.schemas import RoundSetup, SuspectDialogueResponse, AssessmentResult
+    import app.ai.interface as interface
+    monkeypatch.setenv('AI_MODE', 'live')
+    monkeypatch.setenv('CONCEPT_EXTRACTION_MODE', 'manual')
+    doc = notes(client)
+    assert doc.status_code == 201, doc.text
+    document_id = doc.json()['document_id']
+    concept = client.get(f'/api/documents/{document_id}/concepts').json()['concepts'][0]
+    assert concept['is_approved'] is False
+    cid = concept['concept_id']
+    assert client.put(f'/api/concepts/{cid}', json={
+        'title':'TCP SYN', 'summary':'SYN consumes a sequence number', 'is_approved':True,
+    }).status_code == 200
+    calls = []
+
+    class FakeModel:
+        def generate(self, schema, system_prompt, user_prompt):
+            calls.append(schema.__name__)
+            if schema is RoundSetup:
+                return RoundSetup(
+                    suspect_a_name='Ali', suspect_b_name='Salma',
+                    suspect_a_initial_claim='SYN uses a number', suspect_a_cited_pages=[1],
+                    suspect_b_initial_claim='SYN never uses a number', suspect_b_cited_pages=[1],
+                    flawed_suspect_id='B', misconception_logic='SYN not counted',
+                    exact_source_quote='SYN consumes a sequence number', page_number=1,
+                    application_question='What will acknowledge the SYN?')
+            if schema is SuspectDialogueResponse:
+                return SuspectDialogueResponse(suspect_a_reply='SYN uses one number.',
+                    suspect_b_reply='I believe SYN uses none.', cited_pages=[1])
+            if schema is AssessmentResult:
+                return AssessmentResult(
+                    identified_correct_suspect=False, explanation_score=2,
+                    explanation_feedback='The student explained the SYN numbering error.',
+                    application_passed=True, application_feedback='Good transfer.',
+                    source_citations=[1], answer_key_summary='B is incorrect because SYN uses a number.')
+            raise AssertionError(f'Unexpected generation operation: {schema.__name__}')
+
+    monkeypatch.setattr(interface, 'get_provider', lambda: FakeModel())
+    res = client.post('/api/rounds/start', json={'concept_id': cid})
+    assert res.status_code == 200, res.text
+    rid = res.json()['round_id']
+    r = client.post(f'/api/rounds/{rid}/ask', json={'question':'How does SYN work?'},
+                    headers={'Idempotency-Key':'provider-round-key'})
+    assert r.status_code == 200, r.text
+    assert r.json()['questions_remaining'] == 2
+    report = client.post(f'/api/rounds/{rid}/submit', json={
+        'accused_suspect':'B', 'explanation':'SYN consumes a sequence number',
+        'application_answer':'SYN-ACK acknowledges the SYN',
+    })
+    assert report.status_code == 200, report.text
+    assert report.json()['concept_completed'] is True
+    assert report.json()['application_passed'] is True
+    assert client.get(f'/api/rounds/{rid}').json()['submission_result'] == report.json()
+    assert calls == ['RoundSetup', 'SuspectDialogueResponse', 'AssessmentResult']
+
+
+def test_missing_model_returns_503_without_barring_notes_upload(env, monkeypatch):
+    client, _, _, _ = env
+    monkeypatch.setenv('AI_MODE', 'live')
+    monkeypatch.setenv('CONCEPT_EXTRACTION_MODE', 'manual')
+    monkeypatch.setenv('AI_TRANSPORT', 'compatible')
+    monkeypatch.setenv('AI_MODEL', '')
+    doc = notes(client)
+    assert doc.status_code == 201
+    cid = client.get(f'/api/documents/{doc.json()["document_id"]}/concepts').json()['concepts'][0]['concept_id']
+    client.put(f'/api/concepts/{cid}',json={'title':'TCP','summary':'SYN number','is_approved':True})
+    res = client.post('/api/rounds/start',json={'concept_id':cid})
+    assert res.status_code == 503 and res.json()['error_code'] == 'AI_NOT_CONFIGURED'
