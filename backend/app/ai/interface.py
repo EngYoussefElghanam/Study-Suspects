@@ -40,6 +40,11 @@ PROVIDERS = {
         "model": os.getenv("OPENROUTER_MODEL"),
         "base_url": "https://openrouter.ai/api/v1",
     },
+    "groq": {
+        "api_key": os.getenv("GROQ_API_KEY"),
+        "model": os.getenv("GROQ_MODEL"),
+        "base_url": "https://api.groq.com/openai/v1",
+    },
 }
 
 if AI_PROVIDER not in PROVIDERS:

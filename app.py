@@ -1,104 +1,51 @@
-
+import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-
-backend_dir = ROOT / "backend"
-frontend_dir = ROOT / "frontend"
-
-backend_python = backend_dir / ".venv" / "bin" / "python"
-next_cli = frontend_dir / "node_modules" / "next" / "dist" / "bin" / "next"
-
-processes = []
+BACKEND_DIR = ROOT / "backend"
+FRONTEND_DIR = ROOT / "frontend"
 
 
-def get_node_path():
-    """Load NVM and retrieve the active Linux Node.js path."""
+def get_backend_python() -> Path:
+    """Return the backend virtual environment's platform-specific interpreter."""
+    executable = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    return BACKEND_DIR / ".venv" / executable
 
-    result = subprocess.run(
-        [
-            "bash",
-            "-c",
+
+def get_node_path() -> str:
+    """Use the active NVM LTS version when available, otherwise use PATH."""
+    nvm_script = Path.home() / ".nvm" / "nvm.sh"
+    if os.name != "nt" and nvm_script.is_file():
+        nvm_command = (
             'export NVM_DIR="$HOME/.nvm" && '
             'source "$NVM_DIR/nvm.sh" && '
             'nvm use --lts >/dev/null && '
-            'command -v node'
-        ],
-        capture_output=True,
-        text=True,
-        check=True
-    )
+            "command -v node"
+        )
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                nvm_command,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        node_path = result.stdout.strip()
+        if result.returncode == 0 and node_path:
+            return node_path
 
-    node_path = result.stdout.strip()
-
-    if not node_path:
-        raise RuntimeError("Could not find Linux Node.js.")
-
+    node_path = shutil.which("node")
+    if node_path is None:
+        raise RuntimeError("Node.js was not found. Install Node.js and add it to PATH.")
     return node_path
 
 
-# Validate requirements
-if not backend_python.exists():
-    raise RuntimeError("Backend virtual environment was not found.")
-
-if not next_cli.exists():
-    raise RuntimeError("Next.js CLI was not found. Run npm install first.")
-
-node_path = get_node_path()
-
-print(f"Using Node.js: {node_path}")
-
-
-try:
-    # Start Backend
-    print("Starting Backend...")
-
-    backend = subprocess.Popen(
-        [
-            str(backend_python),
-            "-m",
-            "uvicorn",
-            "app.main:app",
-            "--reload",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8000"
-        ],
-        cwd=backend_dir
-    )
-
-    processes.append(backend)
-
-    # Start Frontend
-    print("Starting Frontend...")
-
-    frontend = subprocess.Popen(
-        [
-            node_path,
-            str(next_cli),
-            "dev"
-        ],
-        cwd=frontend_dir
-    )
-
-    processes.append(frontend)
-
-    print("\nApplication is starting!")
-    print("Backend:      http://localhost:8000")
-    print("Backend Docs: http://localhost:8000/docs")
-    print("Frontend:     http://localhost:3000")
-    print("\nPress CTRL+C to stop everything.\n")
-
-    # Monitor processes
-    while all(process.poll() is None for process in processes):
-        time.sleep(0.5)
-
-finally:
-    print("\nStopping application...")
-
+def stop_processes(processes: list[subprocess.Popen[bytes]]) -> None:
     for process in processes:
         if process.poll() is None:
             process.terminate()
@@ -110,4 +57,82 @@ finally:
             process.kill()
             process.wait()
 
-    print("Application stopped.")
+
+def main() -> None:
+    backend_python = get_backend_python()
+    next_cli = FRONTEND_DIR / "node_modules" / "next" / "dist" / "bin" / "next"
+
+    if not backend_python.is_file():
+        raise RuntimeError(
+            f"Backend virtual environment was not found at {backend_python}. "
+            "Create it and install backend dependencies first."
+        )
+    if not next_cli.is_file():
+        raise RuntimeError(
+            f"Next.js CLI was not found at {next_cli}. Run npm install in frontend first."
+        )
+
+    node_path = get_node_path()
+    print(f"Using Node.js: {node_path}", flush=True)
+
+    processes: list[subprocess.Popen[bytes]] = []
+    exit_code = 0
+
+    try:
+        print("Starting Backend...", flush=True)
+        backend = subprocess.Popen(
+            [
+                str(backend_python),
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--reload",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8000",
+            ],
+            cwd=BACKEND_DIR,
+        )
+        processes.append(backend)
+
+        print("Starting Frontend...", flush=True)
+        frontend = subprocess.Popen(
+            [node_path, str(next_cli), "dev"],
+            cwd=FRONTEND_DIR,
+        )
+        processes.append(frontend)
+
+        print("\nApplication is starting!")
+        print("Backend:      http://localhost:8000")
+        print("Backend Docs: http://localhost:8000/docs")
+        print("Frontend:     http://localhost:3000")
+        print("\nPress CTRL+C to stop everything.\n")
+
+        while True:
+            for name, process in (("Backend", backend), ("Frontend", frontend)):
+                process_exit_code = process.poll()
+                if process_exit_code is not None:
+                    print(
+                        f"{name} stopped unexpectedly with exit code "
+                        f"{process_exit_code}.",
+                        flush=True,
+                    )
+                    exit_code = process_exit_code or 1
+                    break
+            else:
+                time.sleep(0.5)
+                continue
+            break
+    except KeyboardInterrupt:
+        print("\nStopping application...", flush=True)
+    finally:
+        stop_processes(processes)
+        print("Application stopped.", flush=True)
+
+    if exit_code:
+        raise SystemExit(exit_code)
+
+
+if __name__ == "__main__":
+    main()
