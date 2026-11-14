@@ -1,68 +1,69 @@
-[
-  {
-    "lecture1-overloading-overriding": {
-      "round_id": "lecture1-overloading-overriding",
-      "concept_id": "cse223-overloading-overriding",
-      "concept_title": "Overloading vs. Overriding",
-      "state": "questioning",
-      "questions_remaining": 3,
-      "suspect_a": {
-        "id": "A",
-        "name": "Mariam",
-        "initial_claim": "Overloading means methods in the same class share a name but have different parameter lists. The compiler resolves the choice using static binding.",
-        "cited_pages": [
-          7
-        ]
-      },
-      "suspect_b": {
-        "id": "B",
-        "name": "Karim",
-        "initial_claim": "Overloading happens when a child class defines a method with the same signature as a method in its parent. The implementation is selected according to the actual object's type.",
-        "cited_pages": [
-          7
-        ]
-      },
-      "source_passages": [
-        {
-          "passage_id": "cse223-lecture1-p7-overloading-overriding",
-          "page": 7,
-          "section": "3.8 Overloading versus Overriding",
-          "text": "Overloading involves two or more methods in the same class with the same name but different signatures. It lets you offer a similar operation in different ways for different data. Overloading is resolved by static binding. Overriding involves two methods with the same signature, one in a parent class and one in a child class. It lets you give a similar operation different behaviour for different object types. Overriding is resolved by dynamic binding."
-        }
-      ],
-      "application_question": "Consider this Java code: class Calculator { int add(int a, int b) { return a + b; } double add(double a, double b) { return a + b; } }. Is this overloading or overriding? Explain using the method signatures. Then state how the situation would differ if a child class redefined a parent method with the same signature.",
-      "dialogue_history": [],
-      "submission_result": null
-    }
-  },
-  {
-    "id": "stub-vs-mock",
-    "title": "The Testing Strategy Dispute",
-    "concept": "Stub vs. Mock",
-    "description": "Two developers disagree about whether checking a returned value is enough to verify how a service interacts with its repository.",
-    "suspects": [
+{
+  "demo-tcp-handshake": {
+    "round_id": "demo-tcp-handshake",
+    "concept_id": "demo-concept-tcp",
+    "concept_title": "TCP 3-Way Handshake — Synthetic Demo",
+    "state": "questioning",
+    "questions_remaining": 3,
+    "suspect_a": {
+      "id": "A",
+      "name": "Omar",
+      "initial_claim": "The server acknowledges the client's SYN with ACK equal to the client's initial sequence number plus one.",
+      "cited_pages": [
+        1
+      ]
+    },
+    "suspect_b": {
+      "id": "B",
+      "name": "Sara",
+      "initial_claim": "The SYN contains no data payload, so the server should acknowledge exactly the client's initial sequence number.",
+      "cited_pages": [
+        1
+      ]
+    },
+    "source_passages": [
       {
-        "id": "A",
-        "name": "Sara",
-        "initial_claim": "A Stub provides predefined return values to test a unit's output. A Mock verifies expected interactions with collaborators. Checking a returned value alone does not prove that a specific repository method was called.",
-        "cited_pages": [
-          3
-        ]
-      },
-      {
-        "id": "B",
-        "name": "Omar",
-        "initial_claim": "If a Stub returns the expected Student object and the test checks the student's name successfully, that is enough to confirm that the service called the repository correctly. Separate interaction verification is unnecessary.",
-        "cited_pages": [
-          3
-        ]
+        "passage_id": "synthetic-p-1",
+        "page": 1,
+        "text": "Illustrative training text (not an uploaded lecture): a TCP SYN flag consumes one sequence number. A server's SYN-ACK acknowledges the client's initial sequence number plus one."
       }
     ],
-    "source_material": {
-      "lecture": "CSE 223: Programming II",
-      "title": "Lecture 6: Test-Driven Development, Unit Testing, and Mocking",
-      "page_number": 3
+    "application_question": "A client sends SYN with initial sequence number 100. The server's initial sequence number is 500. What SEQ and ACK values belong in the server's SYN-ACK?",
+    "dialogue_history": [],
+    "submission_result": null
+  },
+  "lecture1-overloading-overriding": {
+    "round_id": "lecture1-overloading-overriding",
+    "concept_id": "cse223-overloading-overriding",
+    "concept_title": "Overloading vs. Overriding",
+    "state": "questioning",
+    "questions_remaining": 3,
+    "suspect_a": {
+      "id": "A",
+      "name": "Mariam",
+      "initial_claim": "Overloading means methods in the same class share a name but have different parameter lists. The compiler resolves the choice using static binding.",
+      "cited_pages": [
+        7
+      ]
     },
-    "application_question": "A developer configures a mocked StudentRepository to return a Student named Sara when findById(7L) is called. The test calls StudentService.findById(7L) and asserts that the returned student's name is Sara. The test passes. Has the test verified that the service interacted with the repository as expected? Explain why and provide the additional Mockito statement needed."
+    "suspect_b": {
+      "id": "B",
+      "name": "Karim",
+      "initial_claim": "Overloading happens when a child class defines a method with the same signature as a method in its parent. The implementation is selected according to the actual object's type.",
+      "cited_pages": [
+        7
+      ]
+    },
+    "source_passages": [
+      {
+        "passage_id": "cse223-lecture1-p7-overloading-overriding",
+        "page": 7,
+        "section": "3.8 Overloading versus Overriding",
+        "text": "Overloading involves two or more methods in the same class with the same name but different signatures. It lets you offer a similar operation in different ways for different data. Overloading is resolved by static binding. Overriding involves two methods with the same signature, one in a parent class and one in a child class. It lets you give a similar operation different behaviour for different object types. Overriding is resolved by dynamic binding."
+      }
+    ],
+    "application_question": "Consider this Java code: class Calculator { int add(int a, int b) { return a + b; } double add(double a, double b) { return a + b; } }. Is this overloading or overriding? Explain using the method signatures. Then state how the situation would differ if a child class redefined a parent method with the same signature.",
+    "dialogue_history": [],
+    "submission_result": null
   }
-]
+}

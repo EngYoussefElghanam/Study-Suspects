@@ -1,31 +1,42 @@
-# Study Suspects — working Student 2 platform (13 November 2026)
+# Study Suspects
 
-Student 2 implemented the protected FastAPI platform, SQLAlchemy database + Alembic migrations, private PDF/typed-notes upload and passage extraction, editable concepts, round APIs, question limit, saved grading, dispute logging, progress/resume workspace, and auth integration. **Student 3's AI functions remain unimplemented:** the backend correctly returns `503 AI_NOT_READY` for real AI rounds until the AI package is ready; no canned replies masquerade as real AI.
+A Next.js + FastAPI prototype for source-grounded, two-suspect lecture investigations. Students upload a **selectable-text PDF** or type verified notes, review concepts, question suspects (three turns maximum), diagnose a misconception, and receive separately graded explanation/application feedback.
 
-**Start here:** [Student 2 handoff / setup guide](docs/STUDENT_2_HANDOFF.md). See also [architecture & API documentation](docs/architecture_and_api.md), [frozen API contract](docs/API_CONTRACT.md), and [team task ownership](docs/team/00_START_HERE.md).
+## Start here
 
-## Fast local start
+**[macOS and Windows setup + smoke tests](docs/RUN_MAC_WINDOWS.md)** — copy/paste commands for both platforms, Supabase configuration, offline demo, live mode and troubleshooting.
 
-```sh
-# terminal 1, in backend/
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e '.[dev]'
-cp .env.example .env  # add your Supabase project URL and publishable key
-alembic upgrade head
-uvicorn app.main:app --reload --port 8000
+**[Provider-independent AI guide](docs/AI_PROVIDERS.md)** — switch OpenAI, Groq, OpenRouter, Google/Gemini, Mistral, DeepSeek, Ollama or LiteLLM-native models by editing `backend/.env`. No AI vendor appears in the Pydantic schemas.
 
-# terminal 2, in frontend/
-npm ci
-cp .env.local.example .env.local  # set live mode, Supabase URL/publishable key
-npm run typecheck && npm run build && npm run dev
+**[Milestone 2 demo plan](docs/MILESTONE_2_DEMO.md)** — presentation checklist and limitations.
+
+## Architecture
+
+- `frontend/src/app/(workspace)/`: Supabase login, uploads, editable concepts, progress and resume.
+- `frontend/src/app/investigate/[roundId]/`: Student 1's investigation UI.
+- `backend/app/api/`: authenticated FastAPI endpoints and ownership enforcement.
+- `backend/app/models/`: six SQLAlchemy entities and Alembic schema.
+- `backend/app/ai/providers.py`: model/provider transport selection and Pydantic validation.
+- `backend/app/ai/interface.py`: four provider-independent educational AI tasks (concepts, setup, dialogue, grading).
+- `backend/app/ai/validation.py`: deterministic source-grounding checks.
+- `frontend/src/mocks/`: explicitly synthetic local-only demo cases; hidden answer keys remain server-side.
+
+## Testing
+
+```bash
+cd backend
+python -m pip install -e '.[dev]'
+python -m pytest -q
+python -m alembic upgrade head
 ```
 
-Upload supports private selectable-text PDFs (15 MB max) and typed notes. Without real AI, concept drafts are labeled as manual drafts; approve/edit them before investigating. For the self-contained synthetic fixed-content demo switch `NEXT_PUBLIC_DATA_MODE=mock` in `frontend/.env.local`, then open `/investigate/demo-tcp-handshake`.
+Then in `frontend/` run `npm ci`, `npm run typecheck`, `npm run build`, and `npm run dev`.
 
-## Test status
+## Honest limitations
 
-- `cd backend && pytest -q`: **21 passed** on local SQLite, including concurrent question-cap tests and mocked AI boundary integration.
-- `cd backend && alembic upgrade head`: succeeded, six tables migrated.
-- `cd frontend && npm run typecheck && npm run build`: **not verified here**, because npm package downloads were unavailable. Run after `npm ci` on a connected machine.
+1. The PDF parser remains PyMuPDF and **does not understand diagrams, equations or scanned layouts reliably**. Use verified typed notes for the milestone demo. Advanced PDF parsing is deferred pending evaluation.
+2. Source page/quote validation is structural, not a guarantee that a model's educational claims are correct. Review generated content with real source material.
+3. Local automated tests use a fake provider. Real provider calls, external Supabase OAuth, and production deployment require your own credentials and end-to-end validation.
+4. The offline mock is intentionally synthetic and unavailable in production builds; it must never be presented as genuine AI.
 
-Do not commit `.env` or uploaded lecture documents. Do not advertise real AI, deployment, Google OAuth or Supabase integration as verified until those external services have been configured and tested.
+Private credentials belong in untracked `.env` / `.env.local` files; never commit them.

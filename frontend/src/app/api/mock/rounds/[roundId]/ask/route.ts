@@ -7,6 +7,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ rou
   if (!hasFixture(roundId)) return new Response(null, { status: 404 });
   try {
     const body = await request.json();
-    return NextResponse.json(askQuestion(sessionOf(request), roundId, body.question));
+    return NextResponse.json(askQuestion(sessionOf(request), roundId, body.question, request.headers.get("Idempotency-Key") || undefined));
   } catch (error) { return errorResponse(error); }
 }

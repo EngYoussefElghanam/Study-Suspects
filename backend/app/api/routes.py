@@ -8,11 +8,13 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.ai import interface as ai
+from app.ai.providers import AIConfigurationError, AIProviderError, AIInvalidResponse
 from app.ai.schemas import PassageInput, ExtractedConceptItem, RoundSetup, ConceptMapExtraction, SuspectDialogueResponse, AssessmentResult, DialogueTurn
 from app.ai.validation import validate_concept_map, validate_round_setup, UngroundedGeneration
 from app.api.auth import CurrentUser, get_current_user
@@ -46,12 +48,18 @@ def ai_enabled() -> bool:
 
 def safe_ai_call(func_, *args):
     if not ai_enabled():
-        problem(503, 'AI_NOT_READY', 'Live AI is disabled. Student 3 must implement the AI interface and set AI_MODE=live; the mock demo remains available.')
+        problem(503, 'AI_NOT_READY', 'Live AI is disabled. Configure a provider, set AI_MODE=live, and restart the backend.')
     try:
         return func_(*args)
     except NotImplementedError:
         problem(503, 'AI_NOT_READY', 'The AI implementation has not been provided yet by Student 3.')
-    except (UngroundedGeneration, ValueError) as exc:
+    except AIConfigurationError:
+        problem(503, 'AI_NOT_CONFIGURED', 'Select a valid AI provider, model, and API key on the server.')
+    except AIProviderError:
+        problem(503, 'AI_UNAVAILABLE', 'The selected AI provider is unavailable. No questions or answers were saved.')
+    except AIInvalidResponse:
+        problem(422, 'INVALID_AI_RESPONSE', 'The model did not return valid structured data.')
+    except (UngroundedGeneration, ValueError):
         problem(422, 'UNGROUNDED_AI_OUTPUT', 'AI result failed source-validation checks.')
     except Exception:
         problem(503, 'AI_UNAVAILABLE', 'The AI service is temporarily unavailable. No answer or question has been saved.')
@@ -125,6 +133,7 @@ def public_round(db: Session, round_: InvestigationRound) -> InvestigationRoundR
         application_question=setup.application_question,
         dialogue_history=[DialogueTurnDTO.model_validate({k: v for k, v in turn.items() if k != 'idempotency_key'}) for turn in history],
         submission_result=SubmitRoundResponse.model_validate(record.grading_feedback_json) if (round_.state == 'submitted' and record and record.grading_feedback_json) else None,
+        disputed_flag=bool(record.disputed_flag) if record else False,
     )
 
 
@@ -176,11 +185,6 @@ async def upload_document(user: Auth, db: DB, file: UploadFile | None = File(Non
             problem(422, exc.code, str(exc))
     doc_id = uid('doc')
     saved_path = None
-    if file:
-        try:
-            saved_path = store_pdf(data, f'{user.id}/{doc_id}.pdf')
-        except Exception:
-            problem(503, 'STORAGE_UNAVAILABLE', 'Private file storage is not configured or unavailable.')
     ensure_user(db, user)
     doc = Document(id=doc_id, user_id=user.id, title=clean_title, status='ready',
                    storage_path=saved_path, page_count=page_count)
@@ -193,8 +197,11 @@ async def upload_document(user: Auth, db: DB, file: UploadFile | None = File(Non
         db.add(row)
     db.flush()
     ai_inputs = passages_for_ai(passages)
-    if ai_enabled():
-        result = safe_ai_call(ai.extract_concepts, ai_inputs)
+    extraction_mode = os.getenv('CONCEPT_EXTRACTION_MODE', 'ai').strip().lower()
+    if extraction_mode not in ('ai', 'manual'):
+        problem(503, 'INVALID_CONFIGURATION', 'CONCEPT_EXTRACTION_MODE must be ai or manual.')
+    if ai_enabled() and extraction_mode == 'ai':
+        result = await run_in_threadpool(safe_ai_call, ai.extract_concepts, ai_inputs)
         try:
             result = ConceptMapExtraction.model_validate(result)
             validate_concept_map(result, ai_inputs)
@@ -208,6 +215,15 @@ async def upload_document(user: Auth, db: DB, file: UploadFile | None = File(Non
                  summary=p.text_content[:240], source_passage_ids=[p.id], page_numbers=[p.page_number])
                  for p in passages[:12]]
         approved = False
+    # Only persist the original PDF after generation succeeds; avoid orphan files
+    # when the selected provider fails before the database transaction commits.
+    if file:
+        try:
+            saved_path = store_pdf(data, f'{user.id}/{doc_id}.pdf')
+            doc.storage_path = saved_path
+        except Exception:
+            db.rollback()
+            problem(503, 'STORAGE_UNAVAILABLE', 'Private file storage is not configured or unavailable.')
     for item in items:
         db.add(Concept(id=uid('con'), document_id=doc_id, title=item.title,
             summary=item.summary, source_passage_ids=item.source_passage_ids,
