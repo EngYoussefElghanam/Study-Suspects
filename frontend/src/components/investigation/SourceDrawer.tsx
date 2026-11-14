@@ -1,25 +1,69 @@
-"use client";
-import { useEffect, useRef } from "react";
 import type { SourcePassage } from "@/types/contracts";
 
-export function SourceDrawer({ passages, activePage, onClose }: {
-  passages: SourcePassage[];
-  activePage: number | null;
-  onClose: () => void;
-}) {
-  const details = useRef<HTMLDetailsElement>(null);
-  const active = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (activePage !== null) {
-      if (details.current) details.current.open = true;
-      active.current?.scrollIntoView({behavior: "smooth", block: "nearest"});
-    }
-  }, [activePage]);
-  return <details className="panel" ref={details}>
-    <summary className="cursor-pointer font-bold">View source passages and page numbers</summary>
-    {activePage !== null && <div className="mt-3 flex items-center justify-between text-sm"><span>Showing page {activePage}</span><button className="underline" type="button" onClick={onClose}>Clear selection</button></div>}
-    <div className="mt-3 space-y-3 max-h-96 overflow-y-auto">{passages.map(p => <section key={p.passage_id} ref={p.page === activePage ? active : undefined} className={`rounded-lg p-3 ${p.page === activePage ? "bg-amber-50 border-2 border-amber-300" : "bg-slate-50"}`}>
-      <p className="font-semibold text-xs text-royal">Page {p.page}</p><p className="text-sm mt-1 whitespace-pre-wrap">{p.text}</p>
-    </section>)}</div>
-  </details>;
+export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
+  return (
+    <details className="group overflow-hidden rounded-panel border border-line bg-white shadow-soft bg-slate-50/50 border-slate-300">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 transition hover:bg-skywash/60 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-600 border border-blue-200 shadow-sm">
+            📑
+          </span>
+
+          <div className="min-w-0">
+            <h2 className="font-bold text-ink">Source evidence</h2>
+            <p className="mt-0.5 text-xs leading-5 text-muted">
+              View source passages and page numbers
+            </p>
+          </div>
+        </div>
+
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition group-open:rotate-180">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="h-4 w-4"
+            aria-hidden="true"
+          >
+            <path
+              d="m6 9 6 6 6-6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      </summary>
+
+      <div className="space-y-3 border-t border-line bg-[#FCFBF8] p-4 sm:p-5 leading-relaxed text-slate-700">
+        {passages.length === 0 ? (
+          <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">
+            No source passages are available.
+          </p>
+        ) : (
+          passages.map((passage) => (
+            <section
+              key={passage.passage_id}
+              id={`passage-${passage.passage_id}`}
+              className="rounded-xl border border-line bg-white p-4 sm:p-5"
+            >
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 border border-blue-200">
+                  📄 Page {passage.page}
+                </span>
+
+                {/* <span className="break-all text-xs font-semibold text-muted">
+                  {passage.passage_id}
+                </span> */}
+              </div>
+
+              <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#485B60]">
+                {passage.text}
+              </p>
+            </section>
+          ))
+        )}
+      </div>
+    </details>
+  );
 }
