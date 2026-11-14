@@ -1,6 +1,5 @@
 # backend/app/ai/interface.py
 import os
-from openai import OpenAI
 from dotenv import load_dotenv
 from typing import List
 from app.ai.schemas import (
@@ -16,21 +15,54 @@ from app.ai.prompts import (Concept_SYSTEM_PROMPT
                             ,ROUND_SYSTEM_PROMPT)
 
 
+
+import os
+from openai import OpenAI
+from dotenv import load_dotenv
+
 load_dotenv()
 
-api_key = os.getenv("OPENAI_API_KEY")
+AI_PROVIDER = os.getenv("AI_PROVIDER", "openrouter").lower()
 
-if not api_key:
-    raise RuntimeError("OPENAI_API_KEY is not configured")
+PROVIDERS = {
+    "openai": {
+        "api_key": os.getenv("OPENAI_API_KEY"),
+        "model": os.getenv("OPENAI_MODEL"),
+        "base_url": None,
+    },
+    "gemini": {
+        "api_key": os.getenv("GEMINI_API_KEY"),
+        "model": os.getenv("GEMINI_MODEL"),
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    },
+    "openrouter": {
+        "api_key": os.getenv("OPENROUTER_API_KEY"),
+        "model": os.getenv("OPENROUTER_MODEL"),
+        "base_url": "https://openrouter.ai/api/v1",
+    },
+}
 
-client = OpenAI(api_key=api_key)
+if AI_PROVIDER not in PROVIDERS:
+    raise ValueError(f"Unsupported AI provider: {AI_PROVIDER}")
 
-MODEL = os.getenv("OPENAI_MODEL")
+config = PROVIDERS[AI_PROVIDER]
 
-if not MODEL:
-    raise RuntimeError("OPENAI_MODEL is not configured")
+if not config["api_key"]:
+    raise RuntimeError(f"{AI_PROVIDER.upper()} API key is not configured")
 
+if not config["model"]:
+    raise RuntimeError(f"{AI_PROVIDER.upper()} model is not configured")
 
+client_kwargs = {
+    "api_key": config["api_key"],
+}
+
+if config["base_url"]:
+    client_kwargs["base_url"] = config["base_url"]
+
+client = OpenAI(**client_kwargs)
+
+MODEL = config["model"]
 
 
 
