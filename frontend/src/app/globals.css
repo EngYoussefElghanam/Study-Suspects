@@ -1,10 +1,120 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root{color-scheme:light}
-body{background:#f7f9fe;color:#151b27;font-family:Arial,Helvetica,sans-serif}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #435bd5;outline-offset:2px}
-.action{@apply rounded-lg bg-royal text-white px-4 py-2 font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-blue-800 transition}
-.secondary{@apply rounded-lg border border-slate-300 bg-white text-slate-800 px-4 py-2 font-medium hover:bg-slate-100}
-.panel{@apply rounded-xl border border-slate-200 bg-white shadow-sm p-5}
-.input{@apply rounded-lg border border-slate-300 px-3 py-2 w-full bg-white}
+
+:root {
+  color-scheme: light;
+  background: #faf8f3;
+  color: #23343b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #faf8f3;
+  background-image:
+    linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+    linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #23343b;
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #597fc5;
+  color: #17252b;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #bd8059;
+  outline-offset: 3px;
+}
+
+a {
+  text-underline-offset: 4px;
+}
+
+@layer components {
+  .action {
+    @apply inline-flex items-center justify-center gap-2
+      rounded-xl bg-blue-600 px-5 py-3
+      text-sm font-bold text-white
+      shadow-sm transition-all duration-200
+      hover:bg-blue-700 hover:shadow-md
+      active:scale-[0.98]
+      disabled:cursor-not-allowed disabled:opacity-45
+      disabled:shadow-none;
+  }
+
+  .secondary {
+    @apply inline-flex items-center justify-center gap-2
+      rounded-xl border border-line bg-white
+      px-4 py-2.5 text-sm font-semibold text-ink
+      shadow-sm transition-all duration-200
+      hover:border-royal/30 hover:bg-skywash
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .panel {
+    @apply rounded-panel border border-line
+      bg-white p-5 shadow-soft
+      transition-shadow duration-200;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-slate-200/80
+      bg-white px-4 py-3 text-sm text-slate-800
+      placeholder:text-slate-400
+      transition-colors duration-200
+      focus:border-blue-600 focus:outline-none
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+}
+
+@media (min-width: 768px) {
+  .panel {
+    padding: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.text-muted {
+  color: #475569 !important;
+}
+
+.border-line,
+border-\[\#D8E8DE\] {
+  border-color: #cbd5e1 !important;
+}
