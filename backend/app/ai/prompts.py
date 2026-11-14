@@ -83,5 +83,5 @@ Output requirements:
 - Ensure that the generated round is logically consistent and solvable
   using the provided evidence.
 - Do not include explanations, introductions, markdown, or additional text
-  outside the structured output.
+  outside the structured output..
 """
