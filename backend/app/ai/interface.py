@@ -11,70 +11,32 @@ from app.ai.schemas import (
     RoundSetup,
     SuspectDialogueResponse,
 )
-from app.ai.prompts import (Concept_SYSTEM_PROMPT
-                            ,ROUND_SYSTEM_PROMPT)
+from app.ai.prompts import *
 
-
+from .providers import*
 
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
+import json
+from typing import List
+
+
+
+
+
+
 
 load_dotenv()
 
-AI_PROVIDER = os.getenv("AI_PROVIDER", "openrouter").lower()
+# model settings 
+provider = GroqProvider()
+MODEL=provider.model
+client = OpenAI(
+    api_key=provider.api_key,
+    base_url=provider.base_url
+)
 
-PROVIDERS = {
-    "openai": {
-        "api_key": os.getenv("OPENAI_API_KEY"),
-        "model": os.getenv("OPENAI_MODEL"),
-        "base_url": None,
-    },
-    "gemini": {
-        "api_key": os.getenv("GEMINI_API_KEY"),
-        "model": os.getenv("GEMINI_MODEL"),
-        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-    },
-    "openrouter": {
-        "api_key": os.getenv("OPENROUTER_API_KEY"),
-        "model": os.getenv("OPENROUTER_MODEL"),
-        "base_url": "https://openrouter.ai/api/v1",
-    },
-    "groq": {
-        "api_key": os.getenv("GROQ_API_KEY"),
-        "model": os.getenv("GROQ_MODEL"),
-        "base_url": "https://api.groq.com/openai/v1",
-    },
-}
-
-if AI_PROVIDER not in PROVIDERS:
-    raise ValueError(f"Unsupported AI provider: {AI_PROVIDER}")
-
-config = PROVIDERS[AI_PROVIDER]
-
-if not config["api_key"]:
-    raise RuntimeError(f"{AI_PROVIDER.upper()} API key is not configured")
-
-if not config["model"]:
-    raise RuntimeError(f"{AI_PROVIDER.upper()} model is not configured")
-
-client_kwargs = {
-    "api_key": config["api_key"],
-}
-
-if config["base_url"]:
-    client_kwargs["base_url"] = config["base_url"]
-
-client = OpenAI(**client_kwargs)
-
-MODEL = config["model"]
-
-
-
-
-
-import json
-from typing import List
 
 def extract_concepts(passages: List[PassageInput]) -> ConceptMapExtraction:
     """Extracts core lecture concepts and maps them to valid passage IDs and page numbers."""
@@ -157,8 +119,8 @@ def generate_investigation_round(
 
     return result
     
-    
-#   ****to be continued from here****    
+     
+
 def generate_suspect_replies(
     round_context: RoundSetup,
     passages: List[PassageInput],
@@ -166,7 +128,66 @@ def generate_suspect_replies(
     student_question: str,
 ) -> SuspectDialogueResponse:
     """Generates in-character replies for both suspects without leaking the answer key."""
-    raise NotImplementedError
+
+    internal_context = round_context.model_dump(mode="json")
+
+    source_passages = [
+        passage.model_dump(mode="json")
+        for passage in passages
+    ]
+
+    conversation_history = [
+        turn.model_dump(mode="json")
+        for turn in dialogue_history
+    ]
+
+    system_prompt = Suspect_GENERATION_SYSTEM_PROMPT
+
+    user_prompt = f"""
+INTERNAL ROUND CONTEXT:
+{json.dumps(internal_context, ensure_ascii=False)}
+
+AVAILABLE SOURCE PASSAGES:
+{json.dumps(source_passages, ensure_ascii=False)}
+
+PREVIOUS DIALOGUE:
+{json.dumps(conversation_history, ensure_ascii=False)}
+
+STUDENT QUESTION:
+{student_question}
+
+EXPECTED OUTPUT SCHEMA:
+{json.dumps(
+    SuspectDialogueResponse.model_json_schema(),
+    ensure_ascii=False
+)}
+
+Generate both suspects' replies.
+Return the result as a single valid JSON object that matches the schema above.
+"""
+
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.7,
+    )
+
+    content = response.choices[0].message.content
+
+    if not content:
+        raise ValueError("LLM returned an empty response.")
+
+    return SuspectDialogueResponse.model_validate_json(content)
+
+
+
+import json
+from typing import List
+
 
 def grade_submission(
     round_context: RoundSetup,
@@ -176,7 +197,74 @@ def grade_submission(
     student_application_answer: str,
 ) -> AssessmentResult:
     """Grades both the misconception diagnosis and the transfer application answer strictly against the source."""
-    raise NotImplementedError
 
+    # 1. Prepare internal round context and answer key.
+    internal_context = round_context.model_dump(mode="json")
 
+    # 2. Prepare source passages.
+    source_passages = [
+        passage.model_dump(mode="json")
+        for passage in passages
+    ]
 
+    # 3. Collect the student's submission.
+    student_submission = {
+        "selected_suspect": selected_suspect,
+        "explanation": student_explanation,
+        "application_answer": student_application_answer,
+    }
+
+    # 4. Build the grading prompt.
+    user_prompt = f"""
+INTERNAL ROUND CONTEXT AND ANSWER KEY:
+{json.dumps(internal_context, ensure_ascii=False)}
+
+SOURCE PASSAGES:
+{json.dumps(source_passages, ensure_ascii=False)}
+
+STUDENT SUBMISSION:
+{json.dumps(student_submission, ensure_ascii=False)}
+
+EXPECTED OUTPUT SCHEMA:
+{json.dumps(
+    AssessmentResult.model_json_schema(),
+    ensure_ascii=False
+)}
+
+Evaluate the student's submission according to the grading
+instructions.
+
+Evaluate suspect selection, misconception diagnosis,
+and transfer application independently.
+
+Use the available scoring criteria and provide specific
+feedback for each assessment component.
+
+Return the final assessment as valid JSON.
+"""
+
+    # 5. Call the LLM.
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {
+                "role": "system",
+                "content": GRADING_SYSTEM_PROMPT,
+            },
+            {
+                "role": "user",
+                "content": user_prompt,
+            },
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.2,
+    )
+
+    # 6. Extract the generated assessment.
+    content = response.choices[0].message.content
+
+    if not content:
+        raise ValueError("LLM returned an empty assessment.")
+
+    # 7. Validate and return the assessment.
+    return AssessmentResult.model_validate_json(content)
