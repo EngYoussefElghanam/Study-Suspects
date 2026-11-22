@@ -163,6 +163,7 @@ EXPECTED OUTPUT SCHEMA:
 )}
 
 Generate both suspects' replies.
+Return the result as a single valid JSON object that matches the schema above.
 """
 
     response = client.chat.completions.create(
@@ -267,7 +268,3 @@ Return the final assessment as valid JSON.
 
     # 7. Validate and return the assessment.
     return AssessmentResult.model_validate_json(content)
-
-
-
-
