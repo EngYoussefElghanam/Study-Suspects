@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SubmitRoundRequest } from "@/types/contracts";
 
 export function DiagnosisModal({
@@ -16,8 +16,33 @@ export function DiagnosisModal({
   const [explanation, setExplanation] = useState("");
   const [applicationAnswer, setApplicationAnswer] = useState("");
 
+  const firstRadioRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    firstRadioRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          formRef.current?.contains(active)
+        ) {
+          active.blur();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <form
+      ref={formRef}
       className="overflow-hidden rounded-panel border border-line bg-white shadow-soft"
       onSubmit={(e) => {
         e.preventDefault();
@@ -30,10 +55,6 @@ export function DiagnosisModal({
       }}
     >
       <div className="border-b border-line bg-[#FCFBF8] px-5 py-5 sm:px-6">
-        {/* <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
-          Final assessment
-        </p> */}
-
         <h2 className="mt-1 text-xl font-bold text-ink">Ready to diagnose?</h2>
 
         <p className="mt-1 text-sm leading-6 text-muted">
@@ -48,27 +69,30 @@ export function DiagnosisModal({
           </legend>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {(["A", "B"] as const).map((id) => {
+            {(["A", "B"] as const).map((id, index) => {
               const selected = accused === id;
 
               return (
                 <label
                   key={id}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition focus-within:ring-2 ${
                     selected
                       ? id === "A"
-                        ? "border-blue-600 bg-blue-50 ring-1 ring-blue-500/20"
-                        : "border-amber-600 bg-amber-50 ring-1 ring-amber-500/20"
-                      : "border-line bg-white hover:bg-[#FCFBF8]"
+                        ? "border-blue-600 bg-blue-50 ring-1 ring-blue-500/20 focus-within:ring-blue-500"
+                        : "border-amber-600 bg-amber-50 ring-1 ring-amber-500/20 focus-within:ring-amber-500"
+                      : "border-line bg-white hover:bg-[#FCFBF8] focus-within:ring-blue-500"
                   }`}
                 >
                   <input
+                    ref={index === 0 ? firstRadioRef : undefined}
                     name="suspect"
                     type="radio"
                     value={id}
                     checked={selected}
                     onChange={() => setAccused(id)}
-                    className={`h-4 w-4 ${id === "A" ? "accent-blue-600" : "accent-amber-600"}`}
+                    className={`h-4 w-4 focus:outline-none ${
+                      id === "A" ? "accent-blue-600" : "accent-amber-600"
+                    }`}
                   />
 
                   <span
@@ -105,14 +129,18 @@ export function DiagnosisModal({
             02. Explain the misconception
           </label>
 
-          <p className="text-sm leading-6 text-muted">
+          <p
+            id="diagnosis-explanation-help"
+            className="text-sm leading-6 text-muted"
+          >
             Identify the flaw in the reasoning and support your explanation
             using the source material.
           </p>
 
           <textarea
             id="diagnosis-explanation"
-            className="input mt-1 min-h-32 resize-y leading-7"
+            aria-describedby="diagnosis-explanation-help diagnosis-explanation-count"
+            className="input mt-1 min-h-32 resize-y leading-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             maxLength={2000}
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
@@ -120,7 +148,10 @@ export function DiagnosisModal({
             placeholder="Explain what is incorrect and why..."
           />
 
-          <p className="text-right text-xs text-muted">
+          <p
+            id="diagnosis-explanation-count"
+            className="text-right text-xs text-muted"
+          >
             {explanation.length}/2000
           </p>
         </div>
@@ -133,18 +164,19 @@ export function DiagnosisModal({
             03. Apply your understanding
           </label>
 
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4 border-l-4 border-l-amber-500 shadow-sm">
+          <div className="rounded-xl border border-amber-200/80 border-l-4 border-l-amber-500 bg-amber-50/60 p-4 shadow-sm">
             <p className="mb-1 text-xs font-bold uppercase tracking-wider text-amber-800">
               Application question
             </p>
-            <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-900 font-medium">
+            <p className="whitespace-pre-wrap break-words text-sm font-medium leading-7 text-slate-900">
               {applicationQuestion}
             </p>
           </div>
 
           <textarea
             id="diagnosis-application"
-            className="input mt-1 min-h-32 resize-y leading-7"
+            aria-describedby="diagnosis-application-count"
+            className="input mt-1 min-h-32 resize-y leading-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             maxLength={2000}
             value={applicationAnswer}
             onChange={(e) => setApplicationAnswer(e.target.value)}
@@ -152,14 +184,18 @@ export function DiagnosisModal({
             placeholder="Apply the concept to this new example..."
           />
 
-          <p className="text-right text-xs text-muted">
+          <p
+            id="diagnosis-application-count"
+            className="text-right text-xs text-muted"
+          >
             {applicationAnswer.length}/2000
           </p>
         </div>
 
         <div className="border-t border-line pt-5">
           <button
-            className="action w-full sm:w-auto"
+            className="action w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:w-auto"
+            aria-busy={busy}
             disabled={busy || !explanation.trim() || !applicationAnswer.trim()}
             type="submit"
           >

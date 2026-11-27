@@ -31,8 +31,8 @@ body {
 }
 
 ::selection {
-  background: #597fc5;
-  color: #17252b;
+  background: #bfdbfe;
+  color: #1e3a8a;
 }
 
 button,
@@ -114,7 +114,6 @@ a {
   color: #475569 !important;
 }
 
-.border-line,
-border-\[\#D8E8DE\] {
+.border-line {
   border-color: #cbd5e1 !important;
 }

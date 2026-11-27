@@ -1,3 +1,4 @@
+"use client";
 
 import type { DialogueTurn, SuspectCardData } from "@/types/contracts";
 import { useState } from "react";
@@ -11,15 +12,30 @@ export function SuspectArena({
   b: SuspectCardData;
   history: DialogueTurn[];
 }) {
-  const [activeTab, setActiveTab] = useState<string>("A");
+  const [activeTab, setActiveTab] = useState<"A" | "B">("A");
   const suspects = [a, b] as const;
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      setActiveTab((prev) => (prev === "A" ? "B" : "A"));
+    }
+  };
 
   return (
     <div className="w-full">
-      <div className="flex gap-2 mb-4 md:hidden">
+      <div
+        role="tablist"
+        aria-label="Suspect profiles"
+        className="mb-4 flex gap-2 md:hidden"
+      >
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "A"}
           onClick={() => setActiveTab("A")}
-          className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${
+          onKeyDown={handleTabKeyDown}
+          className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             activeTab === "A"
               ? "bg-blue-600 text-white shadow-sm"
               : "bg-slate-200 text-slate-700 hover:bg-slate-300"
@@ -28,10 +44,14 @@ export function SuspectArena({
           Suspect A
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "B"}
           onClick={() => setActiveTab("B")}
-          className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${
+          onKeyDown={handleTabKeyDown}
+          className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
             activeTab === "B"
-              ? "bg-blue-600 text-white shadow-sm"
+              ? "bg-amber-600 text-white shadow-sm"
               : "bg-slate-200 text-slate-700 hover:bg-slate-300"
           }`}
         >
@@ -48,7 +68,7 @@ export function SuspectArena({
           return (
             <article
               key={suspect.id}
-              className={`group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm hover:shadow-md transition-all duration-200 ${isVisible}`}
+              className={`group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-200 hover:shadow-md ${isVisible}`}
             >
               <div
                 className={`h-1.5 ${isA ? "bg-blue-600" : "bg-amber-600"}`}
@@ -95,7 +115,7 @@ export function SuspectArena({
                     <p className="text-xs font-bold uppercase tracking-wider text-ink">
                       Source references
                     </p>
-                    <p className="mt-1 break-words text-xs leading-6 text-muted ">
+                    <p className="mt-1 break-words text-xs leading-6 text-muted">
                       {suspect.cited_pages.length > 0
                         ? suspect.cited_pages
                             .map((page) => `Page ${page}`)
@@ -108,7 +128,11 @@ export function SuspectArena({
                 {history.length > 0 && (
                   <div className="space-y-3 border-t border-line pt-4">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-copper">
+                      <p
+                        className={`text-xs font-bold uppercase tracking-[0.14em] ${
+                          isA ? "text-blue-700" : "text-amber-800"
+                        }`}
+                      >
                         Interview record
                       </p>
                       <p className="mt-1 text-sm font-semibold text-ink">
@@ -122,7 +146,13 @@ export function SuspectArena({
                         className="rounded-xl border border-line bg-white p-4"
                       >
                         <div className="mb-3 flex items-start gap-2">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-skywash text-xs font-bold text-royal">
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
+                              isA
+                                ? "bg-blue-50 text-blue-700"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
                             {turn.turn_number}
                           </span>
 
@@ -131,7 +161,11 @@ export function SuspectArena({
                           </p>
                         </div>
 
-                        <div className="border-l-2 border-[#D6E6E0] pl-3">
+                        <div
+                          className={`border-l-2 pl-3 ${
+                            isA ? "border-blue-200" : "border-amber-200"
+                          }`}
+                        >
                           <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#485B60]">
                             {isA ? turn.suspect_a_reply : turn.suspect_b_reply}
                           </p>

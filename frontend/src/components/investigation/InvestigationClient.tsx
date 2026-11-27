@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { roundApi } from "@/lib/api";
@@ -16,6 +16,8 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
   const [question, setQuestion] = useState("");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+
+  const diagnoseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const query = useQuery({
     queryKey: ["round", roundId],
@@ -41,6 +43,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
     mutationFn: (data: Parameters<typeof roundApi.submit>[1]) =>
       roundApi.submit(roundId, data),
     onSuccess: () => {
+      setReady(false);
       setError("");
       void refresh();
     },
@@ -53,10 +56,37 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
     onError: (e: Error) => setError(e.message),
   });
 
+  const closeDiagnosis = () => {
+    setReady(false);
+    requestAnimationFrame(() => {
+      diagnoseBtnRef.current?.focus();
+    });
+  };
+
+  useEffect(() => {
+    if (!ready) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setReady(false);
+        requestAnimationFrame(() => {
+          diagnoseBtnRef.current?.focus();
+        });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [ready]);
+
   if (query.isPending) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-16">
-        <div className="panel flex items-center gap-3">
+        <div
+          role="status"
+          aria-live="polite"
+          className="panel flex items-center gap-3"
+        >
           <span className="h-3 w-3 animate-pulse rounded-full bg-royal" />
           <p className="font-medium text-muted">Loading investigation...</p>
         </div>
@@ -72,11 +102,15 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
             Investigation unavailable
           </h1>
 
-          <p className="text-sm text-muted" role="alert">
+          <p className="text-sm text-muted" role="alert" aria-live="assertive">
             {query.error?.message ?? "Round not found"}
           </p>
 
-          <button className="secondary" onClick={() => void query.refetch()}>
+          <button
+            type="button"
+            className="secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            onClick={() => void query.refetch()}
+          >
             Try again
           </button>
         </section>
@@ -90,12 +124,12 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
   const title = data.concept_title.replace(/\s*[—–-]\s*Synthetic Demo$/i, "");
 
   return (
-    <main className=" min-h-screen mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
+    <main className="mx-auto min-h-screen max-w-6xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
       <header className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-royal transition hover:text-copper"
+            className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-royal transition hover:text-copper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <span aria-hidden="true">←</span>
             Workspace
@@ -119,10 +153,6 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div className="min-w-0">
-            {/* <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-copper">
-              Case investigation
-            </p> */}
-
             <h1 className="max-w-3xl break-words text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
               {title}
             </h1>
@@ -135,7 +165,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <div className="rounded-xl border border-line bg-white px-4 py-2.5 shadow-sm">
-              <p className="text-[10px] font-bold  tracking-[0.13em] text-muted">
+              <p className="text-[10px] font-bold tracking-[0.13em] text-muted">
                 Remaining Questions
               </p>
 
@@ -148,12 +178,12 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
             {!ended && (
               <div className="flex items-center gap-3">
                 <button
+                  ref={diagnoseBtnRef}
                   type="button"
                   onClick={() => setReady(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                 >
                   <span>Diagnose now</span>
-                  {/* <span aria-hidden="true">→</span> */}
                 </button>
               </div>
             )}
@@ -161,39 +191,13 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
         </div>
       </header>
 
-      {/* <aside className="flex items-start gap-3 rounded-2xl border border-[#E8DCCB] bg-[#F5EEE4] px-4 py-4 sm:px-5">
-        <span
-          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-copper"
-          aria-hidden="true"
-        >
-          i
-        </span>
-
-        <div>
-          <p className="text-sm font-bold text-ink">
-            Demonstration environment
-          </p>
-          <p className="mt-1 text-sm leading-6 text-[#6F6255]">
-            This is a local scaffold demo. Dialogue and feedback
-            are predefined, and the source text is synthetic.
-          </p>
-        </div>
-      </aside> */}
-
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            {/* <p className="text-xs font-bold uppercase tracking-[0.16em] text-copper">
-              Evidence review
-            </p> */}
             <h2 className="mt-1 text-xl font-bold text-ink">
               Compare the suspects
             </h2>
           </div>
-
-          {/* <span className="hidden rounded-lg bg-skywash px-3 py-1.5 text-xs font-semibold text-royal sm:inline-flex">
-            02 profiles
-          </span> */}
         </div>
 
         <SuspectArena
@@ -220,11 +224,11 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
             ask.mutate();
           }}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
               Your investigation
             </p>
-            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
+            <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
               {data.questions_remaining} questions left
             </span>
           </div>
@@ -234,7 +238,10 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
           >
             Ask both suspects
           </label>
-          <p className="mt-1 text-sm leading-6 text-muted">
+          <p
+            id="student-question-help"
+            className="mt-1 text-sm leading-6 text-muted"
+          >
             One question per turn. Use it to test their reasoning.
           </p>
 
@@ -243,14 +250,16 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
               id="student-question"
               type="text"
               maxLength={500}
+              aria-describedby="student-question-help"
               value={question}
+              disabled={data.questions_remaining === 0 || ask.isPending}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="What would happen if...?"
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 placeholder-slate-400 shadow-sm transition-all focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 placeholder-slate-400 shadow-sm transition-all focus-visible:border-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:bg-slate-100 disabled:text-slate-400"
             />
 
             <button
-              className="action sm:min-w-28"
+              className="action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-w-28"
               disabled={
                 !question.trim() ||
                 data.questions_remaining === 0 ||
@@ -263,7 +272,10 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
           </div>
 
           {data.questions_remaining === 0 && (
-            <p className="rounded-xl bg-skywash px-4 py-3 text-sm font-medium text-royal">
+            <p
+              role="status"
+              className="rounded-xl bg-skywash px-4 py-3 text-sm font-medium text-royal"
+            >
               All three questions have been used. You can now continue to the
               diagnosis.
             </p>
@@ -274,6 +286,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
       {error && (
         <div
           role="alert"
+          aria-live="assertive"
           className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
           <p className="font-bold">Something went wrong</p>
@@ -282,19 +295,18 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
       )}
 
       {!ended && (ready || data.questions_remaining === 0) && (
-        <section className="space-y-3">
-          {/* <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-copper">
-              Final assessment
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-ink">
-              Present your diagnosis
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Choose the incorrect explanation and support your conclusion with
-              evidence.
-            </p>
-          </div> */}
+        <section className="space-y-3" aria-label="Final diagnosis">
+          {ready && data.questions_remaining > 0 && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={closeDiagnosis}
+                className="secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                Back to questions
+              </button>
+            </div>
+          )}
 
           <DiagnosisModal
             applicationQuestion={data.application_question}

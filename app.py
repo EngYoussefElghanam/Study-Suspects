@@ -11,8 +11,16 @@ FRONTEND_DIR = ROOT / "frontend"
 
 def get_backend_python() -> Path:
     """Return the backend virtual environment's platform-specific interpreter."""
-    executable = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-    return BACKEND_DIR / ".venv" / executable
+    venv_dir = BACKEND_DIR / ".venv"
+    candidates = (
+        [venv_dir / "Scripts" / "python.exe", venv_dir / "bin" / "python.exe", venv_dir / "bin" / "python"]
+        if os.name == "nt"
+        else [venv_dir / "bin" / "python", venv_dir / "Scripts" / "python.exe"]
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
 
 
 def get_node_path() -> str:
