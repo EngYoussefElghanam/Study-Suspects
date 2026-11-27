@@ -1,13 +1,24 @@
 import type {
-  InvestigationRoundResponse, AskQuestionResponse, AskQuestionRequest,
-  SubmitRoundRequest, SubmitRoundResponse, DisputeFeedbackRequest,
-  DocumentConceptsResponse, ConceptItem, UpdateConceptRequest, UploadDocumentResponse,
-  StartRoundResponse, SourcePassage,
+  InvestigationRoundResponse,
+  AskQuestionResponse,
+  AskQuestionRequest,
+  SubmitRoundRequest,
+  SubmitRoundResponse,
+  DisputeFeedbackRequest,
+  DocumentConceptsResponse,
+  ConceptItem,
+  UpdateConceptRequest,
+  UploadDocumentResponse,
+  StartRoundResponse,
+  SourcePassage,
 } from "@/types/contracts";
 import { createClient } from "@/lib/supabase/client";
 
 export const dataMode = process.env.NEXT_PUBLIC_DATA_MODE ?? "mock";
-const base = dataMode === "mock" ? "/api/mock" : `${(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "")}/api`;
+const base =
+  dataMode === "mock"
+    ? "/api/mock"
+    : `${(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(/\/$/, "")}/api`;
 
 export interface DocumentSummary {
   document_id: string;
@@ -32,42 +43,89 @@ function demoSession(): string {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  if (init?.body && !(init.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   if (dataMode === "mock") {
     headers.set("X-Demo-Session", demoSession());
   } else {
-    const { data: { session }, error } = await createClient().auth.getSession();
-    if (error || !session?.access_token) throw new Error("Please sign in to continue.");
+    const {
+      data: { session },
+      error,
+    } = await createClient().auth.getSession();
+    if (error || !session?.access_token)
+      throw new Error("Please sign in to continue.");
     headers.set("Authorization", `Bearer ${session.access_token}`);
   }
   let response: Response;
   try {
-    response = await fetch(`${base}${path}`, { ...init, headers, cache: "no-store" });
+    response = await fetch(`${base}${path}`, {
+      ...init,
+      headers,
+      cache: "no-store",
+    });
   } catch {
-    throw new Error("Could not connect to the API. Check the backend URL and your connection.");
+    throw new Error(
+      "Could not connect to the API. Check the backend URL and your connection.",
+    );
   }
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
-    throw new Error(details.message || details.detail?.message || `Request failed (${response.status})`);
+    const fallbackMessage =
+      response.status === 409
+        ? "This action conflicts with the current round state (it may already have been submitted)."
+        : response.status === 401
+          ? "Your session has expired. Please sign in again."
+          : `Request failed (${response.status})`;
+
+    throw new Error(
+      details.message ||
+        details.detail?.message ||
+        details.detail ||
+        fallbackMessage,
+    );
   }
   return (await response.json()) as T;
 }
 
 export const roundApi = {
-  get: (id: string) => call<InvestigationRoundResponse>(`/rounds/${encodeURIComponent(id)}`),
-  ask: (id: string, data: AskQuestionRequest, requestKey: string) => call<AskQuestionResponse>(`/rounds/${encodeURIComponent(id)}/ask`, {
-    method: "POST", body: JSON.stringify(data),
-    headers: { "Idempotency-Key": requestKey },
-  }),
-  submit: (id: string, data: SubmitRoundRequest) => call<SubmitRoundResponse>(`/rounds/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify(data) }),
-  dispute: (id: string, data: DisputeFeedbackRequest) => call<{round_id: string; disputed_flag: boolean}>(`/rounds/${encodeURIComponent(id)}/dispute`, { method: "POST", body: JSON.stringify(data) }),
+  get: (id: string) =>
+    call<InvestigationRoundResponse>(`/rounds/${encodeURIComponent(id)}`),
+  ask: (id: string, data: AskQuestionRequest, requestKey: string) =>
+    call<AskQuestionResponse>(`/rounds/${encodeURIComponent(id)}/ask`, {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: { "Idempotency-Key": requestKey },
+    }),
+  submit: (id: string, data: SubmitRoundRequest) =>
+    call<SubmitRoundResponse>(`/rounds/${encodeURIComponent(id)}/submit`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  dispute: (id: string, data: DisputeFeedbackRequest) =>
+    call<{ round_id: string; disputed_flag: boolean }>(
+      `/rounds/${encodeURIComponent(id)}/dispute`,
+      { method: "POST", body: JSON.stringify(data) },
+    ),
 };
 
 export const workspaceApi = {
   documents: () => call<DocumentSummary[]>("/documents"),
-  upload: (body: FormData) => call<UploadDocumentResponse>("/documents/upload", { method: "POST", body }),
-  concepts: (id: string) => call<DocumentConceptsResponse>(`/documents/${encodeURIComponent(id)}/concepts`),
-  passages: (id: string) => call<SourcePassage[]>(`/documents/${encodeURIComponent(id)}/passages`),
-  updateConcept: (id: string, body: UpdateConceptRequest) => call<ConceptItem>(`/concepts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
-  startRound: (id: string) => call<StartRoundResponse>("/rounds/start", { method: "POST", body: JSON.stringify({concept_id: id}) }),
+  upload: (body: FormData) =>
+    call<UploadDocumentResponse>("/documents/upload", { method: "POST", body }),
+  concepts: (id: string) =>
+    call<DocumentConceptsResponse>(
+      `/documents/${encodeURIComponent(id)}/concepts`,
+    ),
+  passages: (id: string) =>
+    call<SourcePassage[]>(`/documents/${encodeURIComponent(id)}/passages`),
+  updateConcept: (id: string, body: UpdateConceptRequest) =>
+    call<ConceptItem>(`/concepts/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  startRound: (id: string) =>
+    call<StartRoundResponse>("/rounds/start", {
+      method: "POST",
+      body: JSON.stringify({ concept_id: id }),
+    }),
 };

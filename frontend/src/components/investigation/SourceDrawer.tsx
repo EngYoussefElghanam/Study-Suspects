@@ -1,11 +1,45 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import type { SourcePassage } from "@/types/contracts";
 
 export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const summaryRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setIsOpen(false);
+        summaryRef.current?.focus();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
+
   return (
-    <details className="group overflow-hidden rounded-panel border border-line bg-white shadow-soft bg-slate-50/50 border-slate-300">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 transition hover:bg-skywash/60 sm:px-6 [&::-webkit-details-marker]:hidden">
+    <details
+      ref={detailsRef}
+      open={isOpen}
+      onToggle={(e) => setIsOpen(e.currentTarget.open)}
+      className="group overflow-hidden rounded-panel border border-line bg-white shadow-soft"
+    >
+      <summary
+        ref={summaryRef}
+        aria-expanded={isOpen}
+        className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 transition hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:px-6 [&::-webkit-details-marker]:hidden"
+      >
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-600 border border-blue-200 shadow-sm">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-lg text-blue-600 shadow-sm"
+          >
             📑
           </span>
 
@@ -17,14 +51,16 @@ export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
           </div>
         </div>
 
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition group-open:rotate-180">
+        <span
+          aria-hidden="true"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition group-open:rotate-180"
+        >
           <svg
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             className="h-4 w-4"
-            aria-hidden="true"
           >
             <path
               d="m6 9 6 6 6-6"
@@ -35,7 +71,7 @@ export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
         </span>
       </summary>
 
-      <div className="space-y-3 border-t border-line bg-[#FCFBF8] p-4 sm:p-5 leading-relaxed text-slate-700">
+      <div className="space-y-3 border-t border-line bg-[#FCFBF8] p-4 leading-relaxed text-slate-700 sm:p-5">
         {passages.length === 0 ? (
           <p className="rounded-xl border border-line bg-white p-4 text-sm text-muted">
             No source passages are available.
@@ -48,13 +84,9 @@ export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
               className="rounded-xl border border-line bg-white p-4 sm:p-5"
             >
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 border border-blue-200">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
                   📄 Page {passage.page}
                 </span>
-
-                {/* <span className="break-all text-xs font-semibold text-muted">
-                  {passage.passage_id}
-                </span> */}
               </div>
 
               <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#485B60]">
