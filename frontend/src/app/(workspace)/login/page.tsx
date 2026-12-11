@@ -39,9 +39,30 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [userEmail, setUserEmail] = useState<string | null>(null);
     const [checking, setChecking] = useState(true);
-    const [loading, setLoading] = useState(false);
+    const [emailLoading, setLoading] = useState(false);
+    const [googleLoading, setGoogleLoading] = useState(false);
+    const loading = emailLoading || googleLoading;
     const [message, setMessage] = useState("");
     const [isError, setIsError] = useState(false);
+
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        const authError = url.searchParams.get("auth_error");
+        if (authError) {
+            setMessage(authError === "cancelled"
+                ? "Google sign-in was cancelled. You can try again or sign in with email."
+                : "Google sign-in could not be completed. Please try again in this browser or use email.");
+            setIsError(authError !== "cancelled");
+            url.searchParams.delete("auth_error");
+            window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+        }
+        // A student returning via the browser Back button should be able to retry.
+        const resetGoogle = (event: PageTransitionEvent) => {
+            if (event.persisted) setGoogleLoading(false);
+        };
+        window.addEventListener("pageshow", resetGoogle);
+        return () => window.removeEventListener("pageshow", resetGoogle);
+    }, []);
 
     useEffect(() => {
         if (!supabase) {
@@ -123,18 +144,24 @@ export default function LoginPage() {
 
     async function handleGoogle() {
         if (loading || !supabase) return;
-        setLoading(true);
+        setGoogleLoading(true);
         setMessage("");
+        setIsError(false);
         try {
-            const { error } = await supabase.auth.signInWithOAuth({
+            const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: "google",
-                options: { redirectTo: `${window.location.origin}/` },
+                options: {
+                    redirectTo: `${window.location.origin}/auth/callback`,
+                    queryParams: { prompt: "select_account" },
+                    skipBrowserRedirect: true,
+                },
             });
-            if (error) throw error;
+            if (error || !data.url) throw error ?? new Error("Missing OAuth URL");
+            window.location.assign(data.url);
         } catch {
-            setMessage("Google sign-in could not start. Make sure the Google provider and redirect URL are configured in Supabase.");
+            setMessage("Google sign-in could not start. Try again or sign in with email. If this continues, check the Google provider settings.");
             setIsError(true);
-            setLoading(false);
+            setGoogleLoading(false);
         }
     }
 
@@ -166,10 +193,6 @@ export default function LoginPage() {
     return (
         <main className={`${styles.shell} ${display.variable} ${body.variable} ${note.variable}`}>
             <div className={styles.container}>
-                <header className={styles.header}>
-                    <span className={styles.mark} aria-hidden="true">?</span>
-                    <span className={styles.brandName}>Study Suspects</span>
-                </header>
 
                 <div className={styles.layout}>
                     <section className={styles.story} aria-label="About Study Suspects">
@@ -320,19 +343,28 @@ export default function LoginPage() {
                                         </div>
 
                                         <button type="submit" className={styles.primaryButton} disabled={loading}>
-                                            <span>{loading ? "Working…" : (register ? "Create account" : "Sign in")}</span>
-                                            {loading ? (
+                                            <span>{emailLoading ? "Working…" : (register ? "Create account" : "Sign in")}</span>
+                                            {emailLoading ? (
                                                 <LoaderCircle size={18} className={styles.spin} aria-hidden="true" />
                                             ) : (
                                                 <ArrowRight size={18} aria-hidden="true" />
                                             )}
                                         </button>
                                     </form>
-                                    <div className="mt-4 space-y-3">
-                                        <button type="button" className={styles.secondaryButton} disabled={loading || !supabase} onClick={() => void handleGoogle()}>
-                                            Continue with Google
+                                    <div className={styles.authAlternatives}>
+                                        <div className={styles.authDivider}><span>or</span></div>
+                                        <button type="button" className={`${styles.secondaryButton} ${styles.googleButton}`} disabled={loading || !supabase} aria-busy={googleLoading} onClick={() => void handleGoogle()}>
+                                            {googleLoading ? <LoaderCircle className={styles.spin} size={18} aria-hidden="true" /> : (
+                                                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                                                    <path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.65-.34-3.92H24v7.43h11.04a9.44 9.44 0 0 1-4.09 6.19v5.14h6.62c3.87-3.56 6.04-8.8 6.04-14.84z"/>
+                                                    <path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.97l-6.62-5.14c-1.83 1.23-4.17 1.96-6.89 1.96-5.33 0-9.85-3.6-11.47-8.43H5.7v5.3A20 20 0 0 0 24 44z"/>
+                                                    <path fill="#FBBC05" d="M12.53 27.42a12.02 12.02 0 0 1 0-6.84v-5.3H5.7a20 20 0 0 0 0 17.44l6.83-5.3z"/>
+                                                    <path fill="#EA4335" d="M24 12.15c3 0 5.69 1.03 7.81 3.05l5.86-5.86A19.25 19.25 0 0 0 24 4 20 20 0 0 0 5.7 15.28l6.83 5.3c1.62-4.83 6.14-8.43 11.47-8.43z"/>
+                                                </svg>
+                                            )}
+                                            {googleLoading ? "Opening Google…" : "Continue with Google"}
                                         </button>
-                                        <button type="button" className="text-sm text-indigo-700 underline underline-offset-4" disabled={loading} onClick={() => { setRegister(v => !v); setMessage(""); setIsError(false); }}>
+                                        <button type="button" className={styles.accountSwitch} disabled={loading} onClick={() => { setRegister(v => !v); setMessage(""); setIsError(false); }}>
                                             {register ? "Already have an account? Sign in" : "New here? Create an account"}
                                         </button>
                                     </div>

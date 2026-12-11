@@ -65,7 +65,9 @@ Instructions:
 10. Ground the answer key and all supporting evidence in the provided
     source passages.
 11. Any exact_source_quote must be copied verbatim from one of the
-    provided passages. Do not paraphrase or modify quotations.
+    provided passages. Do not paraphrase or modify quotations. An AI page transcription
+    is not original PDF text; quote its exact supplied transcription only if the
+    student has approved the associated concept. Never describe it as a verbatim PDF quotation.
 12. Use only the passage IDs and page numbers explicitly provided
     in the source passages.
 13. Never invent source citations, passage IDs, page numbers, or quotations.
@@ -73,6 +75,11 @@ Instructions:
     that are not present in the input.
 15. If the provided information is insufficient to construct a reliable
     investigation, do not fabricate missing information.
+16. Give both suspects distinct personal names. The server may swap their A/B
+    labels after generation. Use personal names (not letters or positions)
+    when referring to suspects in any free-text field. Keep the misconception
+    logic and application question independent of display order. Never reveal
+    the answer in the application question or opening claims.
 
 Output requirements:
 
@@ -289,6 +296,13 @@ Instructions:
      personality, or dialogue style.
    - Award credit only when the selected suspect is correct.
 
+Score the explanation and the application independently of the selected suspect.
+A correct application earns credit even if the accusation is wrong. The explanation
+must address the actual misconception; never award points merely for selecting the
+right suspect. For each incorrect or partial answer, state exactly what was missing,
+what the correct reasoning is, and how to improve using the source. Do not conflate
+application correctness with diagnosis correctness.
+
 3. MISCONCEPTION DIAGNOSIS:
    - Evaluate whether the student's explanation identifies
      the actual misconception held by the flawed suspect.
@@ -317,8 +331,8 @@ Instructions:
    - Do not award credit for an answer that reaches the
      correct conclusion through unsupported or contradictory
      reasoning.
-   - If the application answer is incomplete, award partial
-     credit when the demonstrated reasoning is valid.
+   - Application grading is binary: application_passed is true only when
+     the answer sufficiently solves the question. Explain incomplete answers.
 
 5. FAIRNESS AND CONSISTENCY:
    - Evaluate each assessment component independently.
@@ -351,9 +365,9 @@ Instructions:
    - Assign scores according to the scoring criteria
      and maximum scores provided in the round context
      or output schema.
-   - Use partial credit when appropriate.
-   - Do not exceed the maximum score of any component.
-   - Ensure the total score equals the sum of component scores.
+   - Explanation score is 0, 1, or 2; use partial credit only for explanation.
+   - Application is a boolean. The server computes suspect and application
+     points and the total; do not include extra numeric score fields.
    - Scores must reflect demonstrated understanding,
      not response length or writing style.
    - Do not assume a scoring scale if one is not provided

@@ -125,7 +125,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
-      <header className="space-y-6">
+      <header className="ss-enter space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/"
@@ -173,6 +173,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
                 {data.questions_remaining}
                 <span className="ml-1 text-sm font-medium text-muted">/ 3</span>
               </p>
+              <div className="mt-2 flex gap-1.5" aria-hidden="true">{[0,1,2].map(i => <span key={i} className={`h-1.5 w-8 rounded-full transition-colors ${i < data.questions_remaining ? "bg-blue-500" : "bg-slate-200"}`}/>)}</div>
             </div>
 
             {!ended && (
@@ -191,11 +192,17 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
         </div>
       </header>
 
+      <ol className="ss-case-trail" aria-label="Investigation stages">
+        {["Read the clues", "Interview suspects", "Submit diagnosis", "Review feedback"].map((label, i) => {
+          const stage = ended ? 3 : ready ? 2 : 1;
+          return <li key={label} className={i === stage ? "ss-trail-current" : i < stage && (i !== 0 || ended) ? "ss-trail-past" : ""} aria-current={i === stage ? "step" : undefined}><span aria-hidden="true">{i + 1}</span><span>{label}</span></li>;
+        })}
+      </ol>
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="mt-1 text-xl font-bold text-ink">
-              Compare the suspects
+              Two stories. One misconception.
             </h2>
           </div>
         </div>
@@ -267,10 +274,11 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
               }
               type="submit"
             >
-              {ask.isPending ? "Thinking..." : "Ask"}
+              {ask.isPending && <span className="ss-spinner" aria-hidden="true"/>}{ask.isPending ? "Thinking..." : "Ask"}
             </button>
           </div>
 
+          {ask.isPending && <p role="status" className="ss-thinking"><span className="ss-thinking-dots" aria-hidden="true"><i/><i/><i/></span> Both suspects are considering your question…</p>}
           {data.questions_remaining === 0 && (
             <p
               role="status"

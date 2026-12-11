@@ -12,7 +12,7 @@ export function DiagnosisModal({
   onSubmit: (request: SubmitRoundRequest) => void;
   busy: boolean;
 }) {
-  const [accused, setAccused] = useState<"A" | "B">("A");
+  const [accused, setAccused] = useState<"A" | "B" | null>(null);
   const [explanation, setExplanation] = useState("");
   const [applicationAnswer, setApplicationAnswer] = useState("");
 
@@ -43,9 +43,10 @@ export function DiagnosisModal({
   return (
     <form
       ref={formRef}
-      className="overflow-hidden rounded-panel border border-line bg-white shadow-soft"
+      className="ss-enter overflow-hidden rounded-panel border border-line bg-white shadow-soft"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!accused || busy || !explanation.trim() || !applicationAnswer.trim()) return;
 
         onSubmit({
           accused_suspect: accused,
@@ -58,14 +59,14 @@ export function DiagnosisModal({
         <h2 className="mt-1 text-xl font-bold text-ink">Ready to diagnose?</h2>
 
         <p className="mt-1 text-sm leading-6 text-muted">
-          Use the evidence to explain your conclusion.
+          Earn 6 marks: 2 for the suspect, 2 for your explanation, and 2 for the application answer.
         </p>
       </div>
 
       <div className="space-y-6 p-5 sm:p-6">
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-bold text-ink">
-            01. Which classmate is mistaken?
+            01. Which classmate is mistaken? · 2 marks
           </legend>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -126,7 +127,7 @@ export function DiagnosisModal({
             htmlFor="diagnosis-explanation"
             className="block text-sm font-bold text-ink"
           >
-            02. Explain the misconception
+            02. Explain the misconception · 2 marks
           </label>
 
           <p
@@ -161,7 +162,7 @@ export function DiagnosisModal({
             htmlFor="diagnosis-application"
             className="block text-sm font-bold text-ink"
           >
-            03. Apply your understanding
+            03. Apply your understanding · 2 marks
           </label>
 
           <div className="rounded-xl border border-amber-200/80 border-l-4 border-l-amber-500 bg-amber-50/60 p-4 shadow-sm">
@@ -196,7 +197,7 @@ export function DiagnosisModal({
           <button
             className="action w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:w-auto"
             aria-busy={busy}
-            disabled={busy || !explanation.trim() || !applicationAnswer.trim()}
+            disabled={busy || !accused || !explanation.trim() || !applicationAnswer.trim()}
             type="submit"
           >
             {busy ? "Checking your diagnosis..." : "Submit diagnosis"}

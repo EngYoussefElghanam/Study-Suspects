@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MathNotes } from "@/components/MathNotes";
 import type { SourcePassage } from "@/types/contracts";
 
 export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
@@ -90,7 +91,7 @@ export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
               </div>
 
               <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#485B60]">
-                {passage.text}
+                <MathNotes text={passage.text}/>
               </p>
             </section>
           ))

@@ -84,6 +84,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
         fallbackMessage,
     );
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -110,14 +111,28 @@ export const roundApi = {
 
 export const workspaceApi = {
   documents: () => call<DocumentSummary[]>("/documents"),
+  deleteDocument: (id: string) =>
+    call<void>(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  originalPdf: async (id: string) => {
+    const { data: { session } } = await createClient().auth.getSession();
+    if (!session?.access_token) throw new Error("Please sign in to continue.");
+    const response = await fetch(`${base}/documents/${encodeURIComponent(id)}/pdf`, {headers: {Authorization: `Bearer ${session.access_token}`}, cache: "no-store"});
+    if (!response.ok) throw new Error("Could not retrieve the original PDF.");
+    return response.blob();
+  },
   upload: (body: FormData) =>
     call<UploadDocumentResponse>("/documents/upload", { method: "POST", body }),
   concepts: (id: string) =>
     call<DocumentConceptsResponse>(
       `/documents/${encodeURIComponent(id)}/concepts`,
     ),
+  advanceLecture: (id: string, localTopics = false) =>
+    call<DocumentConceptsResponse>(`/documents/${encodeURIComponent(id)}/advance${localTopics ? "?local_topics=true" : ""}`, {method: "POST"}),
+  retryConcepts: (id: string) =>
+    call<DocumentConceptsResponse>(`/documents/${encodeURIComponent(id)}/retry-concepts`, {method: "POST"}),
   passages: (id: string) =>
     call<SourcePassage[]>(`/documents/${encodeURIComponent(id)}/passages`),
+  explainConcept: (id: string) => call<ConceptItem>(`/concepts/${encodeURIComponent(id)}/explain`, {method: "POST"}),
   updateConcept: (id: string, body: UpdateConceptRequest) =>
     call<ConceptItem>(`/concepts/${encodeURIComponent(id)}`, {
       method: "PUT",

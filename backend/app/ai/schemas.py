@@ -40,7 +40,7 @@ class ExtractedConceptItem(StrictBaseModel):
         return value
 
     title: str = Field(..., description="Concise concept title from the lecture.")
-    summary: str = Field(..., description="1-2 sentence grounding summary of the concept.")
+    summary: str = Field(..., description="Detailed source-grounded study notes for the concept, including all relevant details present in its passages.")
     source_passage_ids: List[str] = Field(
         ..., description="Exact IDs of passages grounding this concept."
     )

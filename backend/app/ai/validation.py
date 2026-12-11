@@ -2,7 +2,7 @@
 from app.ai.schemas import ConceptMapExtraction, PassageInput, RoundSetup
 from collections.abc import Sequence
 
-from app.services.pdf_parser import ExtractedPassage
+from app.services.pdf_parser import ExtractedPassage, VISION_LABEL
 
 class UngroundedGeneration(ValueError):
     pass
@@ -21,7 +21,8 @@ def validate_concept_map(result: ConceptMapExtraction, passages: list[PassageInp
 def validate_round_setup(result: RoundSetup, passages: list[PassageInput]) -> None:
     matching = [
         p for p in passages
-        if p.page_number == result.page_number and result.exact_source_quote in p.text_content
+        if p.page_number == result.page_number and not p.text_content.startswith(VISION_LABEL)
+        and result.exact_source_quote.strip() and result.exact_source_quote in p.text_content
     ]
     if not matching:
         raise UngroundedGeneration("Quote is not a verbatim substring on the cited page")

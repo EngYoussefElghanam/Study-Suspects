@@ -9,6 +9,14 @@ class UploadDocumentResponse(BaseModel):
     status: Literal['uploaded', 'processing', 'ready', 'failed']
     page_count: int
     concepts_extracted: int
+    passages_extracted: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    ocr_pages: list[int] = Field(default_factory=list)
+    vision_pages: list[int] = Field(default_factory=list)
+    ai_concepts: int = 0
+    ai_review_concepts: int = 0
+    manual_drafts: int = 0
+    extraction_mode: Literal['ai', 'manual'] = 'manual'
 
 
 class ConceptItem(BaseModel):
@@ -20,17 +28,21 @@ class ConceptItem(BaseModel):
     is_approved: bool
     status: Literal['not_started', 'completed', 'applied']
     active_round_id: str | None
+    source_first: bool = False
+    explanation: dict | None = None
 
 
 class DocumentConceptsResponse(BaseModel):
     document_id: str
     title: str
     concepts: list[ConceptItem]
+    extraction_report: dict | None = None
+    has_pdf: bool = False
 
 
 class UpdateConceptRequest(BaseModel):
     title: str = Field(min_length=1, max_length=250)
-    summary: str = Field(max_length=10000)
+    summary: str = Field(max_length=100000)
     is_approved: bool
 
 
@@ -72,6 +84,14 @@ class SubmitRoundResponse(BaseModel):
     explanation_feedback: str
     application_feedback: str
     source_citations: list[int]
+    # Optional for legacy reports and clients; new submissions always populate these.
+    selected_suspect: Literal['A', 'B'] | None = None
+    suspect_correct: bool | None = None
+    suspect_points: int | None = None
+    application_points: int | None = None
+    total_score: int | None = None
+    max_score: int = 6
+    suspect_feedback: str | None = None
 
 
 class InvestigationRoundResponse(BaseModel):

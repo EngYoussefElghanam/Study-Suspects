@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 
 load_dotenv()  # .env is local-only; actual environment variables take priority.
 from functools import lru_cache
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
@@ -20,7 +20,12 @@ def get_engine():
     if os.getenv('APP_ENV') == 'production' and url.startswith('sqlite'):
         raise RuntimeError('DATABASE_URL must use PostgreSQL in production')
     kwargs = {'connect_args': {'check_same_thread': False}} if url.startswith('sqlite:') else {}
-    return create_engine(url, pool_pre_ping=True, **kwargs)
+    engine = create_engine(url, pool_pre_ping=True, **kwargs)
+    if url.startswith('sqlite'):
+        @event.listens_for(engine, 'connect')
+        def enable_foreign_keys(connection, _record):
+            connection.execute('PRAGMA foreign_keys=ON')
+    return engine
 
 
 def get_session():

@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from app import config  # load backend/.env before application modules
 from app.api.routes import router
 
 app = FastAPI(title='Study Suspects API', version='0.2.0')

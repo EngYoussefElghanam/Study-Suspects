@@ -34,3 +34,14 @@ def seed_round():
         exact_source_quote="A TCP SYN consumes a sequence number", page_number=4,
         application_question="What happens after SYN-ACK?",
     )
+
+
+@pytest.fixture(autouse=True)
+def default_document_provider(monkeypatch):
+    # Keep offline tests independent of the developer's .env.
+    # Smart/PaddleOCR tests explicitly opt into their own processing modes.
+    monkeypatch.setenv("PDF_EXTRACTION_MODE", "hybrid")
+    monkeypatch.setenv("PDF_EXTRACTION_PROVIDER", "groq")
+    monkeypatch.setenv("LECTURE_SOURCE_FIRST", "false")
+
+    monkeypatch.setenv("LECTURE_SINGLE_CALL", "false")

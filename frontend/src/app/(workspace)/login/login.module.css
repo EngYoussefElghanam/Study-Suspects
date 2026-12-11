@@ -609,3 +609,34 @@
         transition: none;
     }
 }
+/* Respect the global casebook theme, including login-specific form controls. */
+:global([data-theme="dark"]) .shell {
+    --page: #101827;
+    --grid: #202d40;
+    --sheet: #192538;
+    --ink: #f0f5fc;
+    --ink-soft: #b6c4d7;
+    --line: #3a4c65;
+    --blue: #3155c8;
+    --blue-dark: #2545b0;
+    --red: #fda4af;
+    --green: #a7f3d0;
+}
+:global([data-theme="dark"]) .sheet { background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, #29394e 27px, #29394e 28px); }
+:global([data-theme="dark"]) .field input,
+:global([data-theme="dark"]) .accountPanel { background: #152033; }
+:global([data-theme="dark"]) .visibilityButton:hover:not(:disabled),
+:global([data-theme="dark"]) .secondaryButton:hover:not(:disabled) { background: #26364d; }
+:global([data-theme="dark"]) .feedbackError { background: #4b2530; color: #fecaca; }
+:global([data-theme="dark"]) .feedbackSuccess { background: #193e35; color: #a7f3d0; }
+.shell,.container { min-height: calc(100svh - 68px); }
+
+/* Google sign-in stays visually distinct from the password form in both themes. */
+.authAlternatives { display: grid; gap: 12px; margin-top: 18px; }
+.authDivider { display: flex; align-items: center; gap: 12px; color: var(--ink-soft); font-size: 13px; }
+.authDivider::before, .authDivider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.googleButton { margin-top: 0; gap: 10px; }
+.accountSwitch { justify-self: center; background: transparent; border: 0; color: var(--blue); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.accountSwitch:disabled { opacity: .6; cursor: wait; }
+.googleButton:focus-visible, .accountSwitch:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
+:global([data-theme="dark"]) .accountSwitch { color: #a5c9ff; }

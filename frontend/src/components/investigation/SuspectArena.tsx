@@ -68,7 +68,7 @@ export function SuspectArena({
           return (
             <article
               key={suspect.id}
-              className={`group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-200 hover:shadow-md ${isVisible}`}
+              className={`ss-enter ss-lift group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition-all duration-200 hover:shadow-md ${isVisible}`}
             >
               <div
                 className={`h-1.5 ${isA ? "bg-blue-600" : "bg-amber-600"}`}
@@ -97,6 +97,7 @@ export function SuspectArena({
                 </div>
 
                 <div>
+                  <div className={`mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-2xl font-black ${isA ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}`} aria-hidden="true">{suspect.name.charAt(0).toUpperCase() || suspect.id}</div>
                   <h3 className="break-words text-2xl font-bold tracking-tight text-ink">
                     {suspect.name}
                   </h3>
@@ -143,7 +144,7 @@ export function SuspectArena({
                     {history.map((turn) => (
                       <section
                         key={turn.turn_number}
-                        className="rounded-xl border border-line bg-white p-4"
+                        className="ss-enter rounded-xl border border-line bg-white p-4"
                       >
                         <div className="mb-3 flex items-start gap-2">
                           <span

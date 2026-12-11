@@ -23,12 +23,50 @@ export interface ConceptItem {
     is_approved: boolean;
     status: ConceptStatus;
     active_round_id: string | null;
+    source_first?: boolean;
+    explanation?: {parts: {text: string; pages: number[]}[]; total: number} | null;
+}
+
+export interface LectureProcessing {
+    phase: "vision" | "map" | "organize" | "write" | "complete";
+    extraction_provider?: "groq" | "paddleocr" | "auto" | "local";
+    source_first?: boolean;
+    single_call?: boolean;
+    mapping_result?: "ai" | "partial" | "local" | null;
+    remote_state?: "submitted" | "pending" | "running" | "done" | "failed" | "not_needed" | null;
+    local_grouping?: boolean;
+    cache_hit?: boolean;
+    poll_at?: string | null;
+    visual_total: number;
+    visual_done: number;
+    mapped_passages: number;
+    source_total?: number | null;
+    topics_total: number;
+    topics_done: number;
+    error?: string | null;
+    retry_at?: string | null;
+}
+
+export interface ExtractionReport {
+    processing?: LectureProcessing;
+    warnings: string[];
+    ocr_pages: number[];
+    vision_pages: number[];
+    paddleocr_pages?: number[];
+    passages_extracted: number;
+    extraction_mode?: "ai" | "manual";
+    ai_concepts?: number;
+    ai_review_concepts?: number;
+    manual_drafts?: number;
+    pending_passage_ids?: string[];
 }
 
 export interface DocumentConceptsResponse {
     document_id: string;
     title: string;
     concepts: ConceptItem[];
+    extraction_report?: ExtractionReport | null;
+    has_pdf?: boolean;
 }
 
 export interface UpdateConceptRequest {
@@ -67,6 +105,13 @@ export interface SubmitRoundResponse {
     application_passed: boolean;
     correct_suspect: SuspectId;
     explanation_score: 0 | 1 | 2;
+    selected_suspect?: SuspectId | null;
+    suspect_correct?: boolean | null;
+    suspect_points?: number | null;
+    application_points?: number | null;
+    total_score?: number | null;
+    max_score?: number;
+    suspect_feedback?: string | null;
     answer_key: string;
     explanation_feedback: string;
     application_feedback: string;
@@ -120,6 +165,15 @@ export interface UploadDocumentResponse {
     status: DocumentProcessingStatus;
     page_count: number;
     concepts_extracted: number;
+    passages_extracted: number;
+    warnings: string[];
+    ocr_pages: number[];
+    vision_pages: number[];
+    paddleocr_pages?: number[];
+    ai_concepts?: number;
+    ai_review_concepts?: number;
+    manual_drafts?: number;
+    extraction_mode?: "ai" | "manual";
 }
 
 export interface StartRoundRequest { concept_id: string; }

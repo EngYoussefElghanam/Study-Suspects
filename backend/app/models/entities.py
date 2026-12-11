@@ -24,6 +24,7 @@ class Document(Base):
     storage_path: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default='ready')
     page_count: Mapped[int] = mapped_column(Integer, default=0)
+    extraction_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     passages: Mapped[list['SourcePassage']] = relationship(back_populates='document', cascade='all, delete-orphan')
     concepts: Mapped[list['Concept']] = relationship(back_populates='document', cascade='all, delete-orphan')

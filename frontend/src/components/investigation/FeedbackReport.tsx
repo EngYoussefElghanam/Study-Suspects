@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type {
   DisputeFeedbackRequest,
   SubmitRoundResponse,
@@ -29,43 +29,63 @@ export function FeedbackReport({
   const [sent, setSent] = useState(false);
   const [disputeError, setDisputeError] = useState("");
 
+  const scoreKnown = result.total_score != null && result.suspect_points != null;
+  const appPoints = result.application_points ?? (result.application_passed ? 2 : 0);
   const metrics = [
     {
-      label: "Concept mastery",
-      passed: result.concept_completed,
+      label: "Suspect selection",
+      points: result.suspect_points,
+      note: result.suspect_feedback ?? "Selection score is unavailable for this older report.",
+    },
+    {
+      label: "Reasoning",
+      points: result.explanation_score,
+      note: result.explanation_feedback,
     },
     {
       label: "Application",
-      passed: result.application_passed,
+      points: appPoints,
+      note: result.application_feedback,
     },
   ];
 
   return (
     <section
-      className="overflow-hidden rounded-panel border border-line bg-white shadow-soft"
+      className="ss-enter overflow-hidden rounded-panel border border-line bg-white shadow-soft"
       aria-live="polite"
     >
-      <div className="border-b border-slate-200 bg-slate-50/80 p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-xl font-bold text-blue-700">
-            ✓
+      <div className="ss-review-hero relative overflow-hidden p-5 sm:p-7">
+        {result.total_score === 6 && <div className="ss-celebration" aria-hidden="true">{Array.from({length: 12}, (_, i) => <i key={i} style={{"--i": i} as CSSProperties}/>)}</div>}
+        <div className="relative flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-xl font-bold text-white">
+            {result.total_score === 6 ? "✓" : "★"}
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-200">
               Case review
             </p>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900">
-              Investigation feedback
+            <h2 className="mt-1 text-2xl font-bold text-white">
+              {result.total_score === 6 ? "Case cracked!" : "Investigation feedback"}
             </h2>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              Review your reasoning and application results.
+            <p className="mt-1 text-sm leading-6 text-slate-200">
+              Three independent marks, with feedback for each answer.
             </p>
           </div>
         </div>
       </div>
 
       <div className="space-y-6 p-5 sm:p-6">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {scoreKnown && <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5" aria-label="Total grade">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-xs font-bold uppercase tracking-widest text-slate-600">Total grade</p>
+              <p className="mt-1 text-4xl font-extrabold tabular-nums text-slate-900">{result.total_score}<span className="text-xl font-medium text-slate-500"> / {result.max_score ?? 6}</span></p></div>
+            <p className="text-sm font-semibold text-slate-700">{result.total_score === 6 ? "All marks earned" : `${(result.max_score ?? 6) - (result.total_score ?? 0)} marks lost`}</p>
+          </div>
+          <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Total score" aria-valuemin={0} aria-valuemax={result.max_score ?? 6} aria-valuenow={result.total_score ?? 0}>
+            <div className="ss-score-fill h-full rounded-full bg-gradient-to-r from-blue-600 to-teal-500" style={{width: `${100 * (result.total_score ?? 0) / (result.max_score ?? 6)}%`}} />
+          </div>
+        </section>}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {metrics.map((metric) => (
             <div
               key={metric.label}
@@ -75,19 +95,14 @@ export function FeedbackReport({
                 {metric.label}
               </p>
               <div className="mt-2 flex items-center gap-2">
-                <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                    metric.passed
-                      ? "bg-blue-100 text-blue-700"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {metric.passed ? "✓" : "!"}
+                <span className={`rounded-lg px-2.5 py-1 text-lg font-extrabold tabular-nums ${metric.points === 2 ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
+                  {metric.points == null ? "—" : `${metric.points}/2`}
                 </span>
-                <p className="text-sm font-bold text-slate-900">
-                  {metric.passed ? "Completed" : "Not yet"}
+                <p className="text-xs font-semibold text-slate-600">
+                  {metric.points == null ? "Not recorded" : metric.points === 2 ? "Full marks" : `${2 - metric.points} lost`}
                 </p>
               </div>
+              <p className="mt-3 break-words text-sm leading-6 text-slate-700">{metric.note}</p>
             </div>
           ))}
         </div>
@@ -105,34 +120,6 @@ export function FeedbackReport({
                 {result.answer_key}
               </p>
             </div>
-          </section>
-
-          <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                Reasoning assessment
-              </h3>
-              <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
-                Score: {result.explanation_score}/2
-              </span>
-            </div>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-              {result.explanation_feedback}
-            </p>
-          </section>
-
-          <section className="rounded-xl border border-amber-200/80 bg-amber-50/35 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                Application feedback
-              </h3>
-              <span className="rounded-md bg-amber-100/80 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                Application
-              </span>
-            </div>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-              {result.application_feedback}
-            </p>
           </section>
 
           <section className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4">

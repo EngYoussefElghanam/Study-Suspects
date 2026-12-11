@@ -1,3 +1,5 @@
+> **Updated release:** Read [Production handoff and showcase instructions](docs/PRODUCTION_HANDOFF.md) first. The new lecture pipeline supersedes earlier selectable-text/manual-only instructions. Run `alembic upgrade head` before starting the backend.
+
 # Study Suspects
 
 A Next.js + FastAPI prototype for source-grounded, two-suspect lecture investigations. Students upload a **selectable-text PDF** or type verified notes, review concepts, question suspects (three turns maximum), diagnose a misconception, and receive separately graded explanation/application feedback.
