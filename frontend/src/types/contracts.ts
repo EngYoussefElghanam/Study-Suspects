@@ -28,12 +28,22 @@ export interface ConceptItem {
 }
 
 export interface LectureProcessing {
-    phase: "vision" | "map" | "organize" | "write" | "complete";
+    phase: "vision" | "map" | "organize" | "review" | "write" | "complete";
     extraction_provider?: "groq" | "paddleocr" | "auto" | "local";
     source_first?: boolean;
     single_call?: boolean;
+    quality_review?: boolean;
+    unmapped_count?: number;
+    ai_provider?: string | null;
+    bundled?: boolean;
+    map_issue?: string | null;
+    review_issue?: string | null;
+    review_result?: "reviewed" | "partial" | "fallback" | "skipped" | null;
     mapping_result?: "ai" | "partial" | "local" | null;
-    remote_state?: "submitted" | "pending" | "running" | "done" | "failed" | "not_needed" | null;
+    remote_state?: "submitted" | "pending" | "running" | "done" | "failed" | "not_needed" | "retrying" | "fallback" | "fallback_done" | null;
+    ocr_fallback?: boolean;
+    fallback_pages_done?: number;
+    fallback_pages_total?: number;
     local_grouping?: boolean;
     cache_hit?: boolean;
     poll_at?: string | null;
@@ -90,6 +100,7 @@ export interface SourcePassage {
     passage_id: string;
     page: number;
     text: string;
+    math_uncertain?: boolean;
 }
 
 export interface DialogueTurn {

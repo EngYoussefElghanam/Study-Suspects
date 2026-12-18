@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { roundApi } from "@/lib/api";
+import { Send, ScanSearch, ArrowLeft } from "lucide-react";
+import { roundApi, dataMode } from "@/lib/api";
+import { useRouter } from "next/navigation";
 import { SourceDrawer } from "./SourceDrawer";
 import { SuspectArena } from "./SuspectArena";
 import { DiagnosisModal } from "./DiagnosisModal";
@@ -12,11 +14,15 @@ import { FeedbackReport } from "./FeedbackReport";
 
 export function InvestigationClient({ roundId }: { roundId: string }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const [question, setQuestion] = useState("");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
+  const requestKey = useRef({ question: "", key: "" });
+  const askField = useRef<HTMLInputElement>(null);
+  const [started, setStarted] = useState(false);
   const diagnoseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const query = useQuery({
@@ -30,29 +36,53 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
     });
 
   const ask = useMutation({
-    mutationFn: () => roundApi.ask(roundId, { question }, ""),
-    onSuccess: () => {
+    mutationFn: () => {
+      if (requestKey.current.question !== question || !requestKey.current.key)
+        requestKey.current = {
+          question,
+          key:
+            crypto.randomUUID?.() ??
+            Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+              b.toString(16).padStart(2, "0"),
+            ).join(""),
+        };
+      return roundApi.ask(roundId, { question }, requestKey.current.key);
+    },
+    onSuccess: async () => {
+      requestKey.current = { question: "", key: "" };
       setQuestion("");
       setError("");
-      void refresh();
+      await refresh();
+      requestAnimationFrame(() => {
+        const latest = document.querySelectorAll<HTMLElement>(".witness-card .turn:last-child");
+        Array.from(latest)
+          .find((el) => el.offsetWidth > 0)
+          ?.scrollIntoView({ block: "center" });
+      });
     },
+    onMutate: () => setError(""),
     onError: (e: Error) => setError(e.message),
   });
 
   const submit = useMutation({
-    mutationFn: (data: Parameters<typeof roundApi.submit>[1]) =>
-      roundApi.submit(roundId, data),
-    onSuccess: () => {
+    mutationFn: (data: Parameters<typeof roundApi.submit>[1]) => roundApi.submit(roundId, data),
+    onSuccess: async () => {
+      await refresh();
       setReady(false);
       setError("");
-      void refresh();
     },
+    onMutate: () => setError(""),
+    onError: (e: Error) => setError(e.message),
+  });
+
+  const discard = useMutation({
+    mutationFn: () => roundApi.discard(roundId),
+    onSuccess: () => router.replace("/"),
     onError: (e: Error) => setError(e.message),
   });
 
   const dispute = useMutation({
-    mutationFn: (data: Parameters<typeof roundApi.dispute>[1]) =>
-      roundApi.dispute(roundId, data),
+    mutationFn: (data: Parameters<typeof roundApi.dispute>[1]) => roundApi.dispute(roundId, data),
     onError: (e: Error) => setError(e.message),
   });
 
@@ -64,10 +94,10 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
   };
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || submit.isPending) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !document.querySelector("dialog[open],details[open]")) {
         setReady(false);
         requestAnimationFrame(() => {
           diagnoseBtnRef.current?.focus();
@@ -77,16 +107,12 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [ready]);
+  }, [ready, submit.isPending]);
 
   if (query.isPending) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-16">
-        <div
-          role="status"
-          aria-live="polite"
-          className="panel flex items-center gap-3"
-        >
+        <div role="status" aria-live="polite" className="panel flex items-center gap-3">
           <span className="h-3 w-3 animate-pulse rounded-full bg-royal" />
           <p className="font-medium text-muted">Loading investigation...</p>
         </div>
@@ -98,9 +124,7 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-16">
         <section className="panel space-y-4">
-          <h1 className="text-xl font-bold text-ink">
-            Investigation unavailable
-          </h1>
+          <h1 className="text-xl font-bold text-ink">Investigation unavailable</h1>
 
           <p className="text-sm text-muted" role="alert" aria-live="assertive">
             {query.error?.message ?? "Round not found"}
@@ -124,136 +148,138 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
   const title = data.concept_title.replace(/\s*[—–-]\s*Synthetic Demo$/i, "");
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
-      <header className="ss-enter space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-royal transition hover:text-copper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          >
-            <span aria-hidden="true">←</span>
+    <main className="desk investigation space-y-5">
+      <header className="ss-enter">
+        <div className="bar-row mb-4">
+          <Link href="/" className="back-desk">
+            <ArrowLeft size={16} />
             Workspace
           </Link>
-
-          <span
-            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold ${
-              ended
-                ? "border-line bg-white text-muted"
-                : "border-[#D8E8DE] bg-[#EDF5EF] text-[#376B4A]"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                ended ? "bg-muted" : "bg-[#57966A]"
-              }`}
-            />
-            {ended ? "Investigation completed" : "Investigation active"}
-          </span>
+          <span className="kicker">{ended ? "Case closed" : "Investigation active"}</span>
         </div>
-
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div className="case-heading">
           <div className="min-w-0">
-            <h1 className="max-w-3xl break-words text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
-              {title}
-            </h1>
-
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-muted">
-              Examine both explanations, ask questions, and use the source
-              evidence to reach your conclusion.
+            <h1 className="break-words">{title}</h1>
+            <p>
+              {ended
+                ? "Review the evidence and your marks."
+                : "One classmate is mistaken. Compare their claims with the evidence."}
             </p>
           </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <div className="rounded-xl border border-line bg-white px-4 py-2.5 shadow-sm">
-              <p className="text-[10px] font-bold tracking-[0.13em] text-muted">
-                Remaining Questions
-              </p>
-
-              <p className="mt-0.5 text-lg font-bold leading-tight text-ink">
-                {data.questions_remaining}
-                <span className="ml-1 text-sm font-medium text-muted">/ 3</span>
-              </p>
-              <div className="mt-2 flex gap-1.5" aria-hidden="true">{[0,1,2].map(i => <span key={i} className={`h-1.5 w-8 rounded-full transition-colors ${i < data.questions_remaining ? "bg-blue-500" : "bg-slate-200"}`}/>)}</div>
-            </div>
-
-            {!ended && (
-              <div className="flex items-center gap-3">
-                <button
-                  ref={diagnoseBtnRef}
-                  type="button"
-                  onClick={() => setReady(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  <span>Diagnose now</span>
-                </button>
+          {!ended && (
+            <div className="flex flex-wrap items-center gap-5">
+              <div>
+                <div className="text-sm font-semibold">{data.questions_remaining} / 3 questions left</div>
+                <div className="question-dots" aria-hidden="true">
+                  {[0, 1, 2].map((i) => (
+                    <i key={i} data-lit={i < data.questions_remaining} />
+                  ))}
+                </div>
               </div>
-            )}
-          </div>
+              <button
+                ref={diagnoseBtnRef}
+                type="button"
+                disabled={ask.isPending || submit.isPending || discard.isPending}
+                className="action"
+                onClick={() => {
+                  setStarted(true);
+                  setReady(true);
+                  requestAnimationFrame(() =>
+                    document.getElementById("verdict")?.scrollIntoView({ block: "start" }),
+                  );
+                }}
+              >
+                <ScanSearch size={18} />
+                Diagnose now
+              </button>
+              {dataMode !== "mock" && (
+                <button type="button" className="secondary"
+                  disabled={ask.isPending || submit.isPending || discard.isPending}
+                  onClick={() => {
+                    if (window.confirm("Discard this unfinished investigation and start a new one from the workspace? Your lecture and completed marks are kept.")) {
+                      discard.mutate();
+                    }
+                  }}>
+                  {discard.isPending ? "Closing case…" : "Replace this case"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
-
       <ol className="ss-case-trail" aria-label="Investigation stages">
-        {["Read the clues", "Interview suspects", "Submit diagnosis", "Review feedback"].map((label, i) => {
-          const stage = ended ? 3 : ready ? 2 : 1;
-          return <li key={label} className={i === stage ? "ss-trail-current" : i < stage && (i !== 0 || ended) ? "ss-trail-past" : ""} aria-current={i === stage ? "step" : undefined}><span aria-hidden="true">{i + 1}</span><span>{label}</span></li>;
+        {["Interview suspects", "Submit diagnosis", "Review feedback"].map((label, i) => {
+          const stage = ended ? 2 : ready || !data.questions_remaining ? 1 : 0;
+          return (
+            <li
+              key={label}
+              className={i === stage ? "ss-trail-current" : i < stage ? "ss-trail-past" : ""}
+              aria-current={i === stage ? "step" : undefined}
+            >
+              <span aria-hidden="true">{i < stage ? "✓" : i + 1}</span>
+              <span>{label}</span>
+            </li>
+          );
         })}
       </ol>
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="mt-1 text-xl font-bold text-ink">
-              Two stories. One misconception.
-            </h2>
-          </div>
-        </div>
-
-        <SuspectArena
-          a={data.suspect_a}
-          b={data.suspect_b}
-          history={data.dialogue_history}
-        />
+      <section aria-label="Compare both suspects">
+        <SuspectArena a={data.suspect_a} b={data.suspect_b} history={data.dialogue_history} />
       </section>
 
       <SourceDrawer passages={data.source_passages} />
 
-      {!ready && !ended && (
+      {!ready && !ended && data.questions_remaining > 0 && (
         <form
           className="panel space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (
-              !question.trim() ||
-              data.questions_remaining === 0 ||
-              ask.isPending
-            ) {
+            if (!question.trim() || data.questions_remaining === 0 || ask.isPending) {
               return;
             }
             ask.mutate();
           }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">
-              Your investigation
-            </p>
-            <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-              {data.questions_remaining} questions left
-            </span>
-          </div>
-          <label
-            className="mt-2 block text-lg font-bold text-ink"
-            htmlFor="student-question"
-          >
+          <label className="block text-xl font-bold" htmlFor="student-question">
             Ask both suspects
           </label>
-          <p
-            id="student-question-help"
-            className="mt-1 text-sm leading-6 text-muted"
-          >
-            One question per turn. Use it to test their reasoning.
+          <p id="student-question-help" className="text-sm text-muted">
+            Write your own question or edit a suggestion before sending.
           </p>
-
+          <div className="prompt-row">
+            {[
+              ["Example", "Can you walk me through a concrete example of your claim?"],
+              ["Evidence", "Which part of the lecture supports your reasoning, and why?"],
+              ["Edge case", "Under what conditions would your explanation stop working?"],
+            ].map(([label, text]) => (
+              <button
+                key={label}
+                type="button"
+                disabled={ask.isPending || !!question.trim()}
+                title={text}
+                onClick={() => {
+                  setQuestion(text);
+                  askField.current?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            {question && (
+              <button
+                type="button"
+                disabled={ask.isPending}
+                onClick={() => {
+                  setQuestion("");
+                  askField.current?.focus();
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input
+              ref={askField}
               id="student-question"
               type="text"
               maxLength={500}
@@ -267,25 +293,22 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
             <button
               className="action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-w-28"
-              disabled={
-                !question.trim() ||
-                data.questions_remaining === 0 ||
-                ask.isPending
-              }
+              disabled={!question.trim() || data.questions_remaining === 0 || ask.isPending}
               type="submit"
             >
-              {ask.isPending && <span className="ss-spinner" aria-hidden="true"/>}{ask.isPending ? "Thinking..." : "Ask"}
+              {ask.isPending ? <span className="ss-spinner" aria-hidden="true" /> : <Send size={16} />}
+              {ask.isPending ? "Thinking..." : "Ask"}
             </button>
           </div>
 
-          {ask.isPending && <p role="status" className="ss-thinking"><span className="ss-thinking-dots" aria-hidden="true"><i/><i/><i/></span> Both suspects are considering your question…</p>}
-          {data.questions_remaining === 0 && (
-            <p
-              role="status"
-              className="rounded-xl bg-skywash px-4 py-3 text-sm font-medium text-royal"
-            >
-              All three questions have been used. You can now continue to the
-              diagnosis.
+          {ask.isPending && (
+            <p role="status" className="ss-thinking">
+              <span className="ss-thinking-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>{" "}
+              Both suspects are checking the lecture evidence…
             </p>
           )}
         </form>
@@ -297,17 +320,28 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
           aria-live="assertive"
           className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
-          <p className="font-bold">Something went wrong</p>
+          <p className="font-bold">Please try again</p>
           <p className="mt-1">{error}</p>
         </div>
       )}
 
-      {!ended && (ready || data.questions_remaining === 0) && (
-        <section className="space-y-3" aria-label="Final diagnosis">
+      {!ended && (started || data.questions_remaining === 0) && (
+        <section
+          className="space-y-3"
+          id="verdict"
+          hidden={!ready && data.questions_remaining > 0}
+          aria-label="Final diagnosis"
+        >
+          {data.questions_remaining === 0 && (
+            <p role="status" className="text-sm text-muted">
+              All three questions used. Review the replies above before making your diagnosis.
+            </p>
+          )}
           {ready && data.questions_remaining > 0 && (
             <div className="flex justify-end">
               <button
                 type="button"
+                disabled={submit.isPending}
                 onClick={closeDiagnosis}
                 className="secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
@@ -317,6 +351,8 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
           )}
 
           <DiagnosisModal
+            names={{ A: data.suspect_a.name, B: data.suspect_b.name }}
+            active={ready}
             applicationQuestion={data.application_question}
             onSubmit={(d) => submit.mutate(d)}
             busy={submit.isPending}
@@ -326,19 +362,19 @@ export function InvestigationClient({ roundId }: { roundId: string }) {
 
       {ended && data.submission_result && (
         <FeedbackReport
+          disputed={data.disputed_flag}
           result={data.submission_result}
           busy={dispute.isPending}
           onDispute={(d) => dispute.mutateAsync(d)}
         />
       )}
 
-      <footer className="border-t border-line pt-5 text-center">
-        <p className="text-xs text-muted">
-          Investigation Workspace
-          <span className="mx-2 text-copper">·</span>
-          Evidence first, conclusions second.
-        </p>
-      </footer>
+      {ended && (
+        <Link href="/" className="secondary">
+          <ArrowLeft size={17} />
+          Back to lectures
+        </Link>
+      )}
     </main>
   );
 }

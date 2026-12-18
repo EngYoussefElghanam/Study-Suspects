@@ -65,6 +65,7 @@ class SourcePassageDTO(BaseModel):
     passage_id: str
     page: int
     text: str
+    math_uncertain: bool = False
 
 
 class DialogueTurnDTO(BaseModel):

@@ -326,6 +326,9 @@ def test_provider_independent_full_live_flow(env, monkeypatch, target, accused):
     class FakeModel:
         def generate(self, schema, system_prompt, user_prompt):
             calls.append(schema.__name__)
+            if schema is interface.RoundAccuracyReview:
+                return schema(suspect_a='correct', suspect_b='incorrect', application_solvable=True,
+                    evidence_supports_correct_claim=True, rubric_consistent=True)
             if schema is RoundSetup:
                 return RoundSetup(
                     suspect_a_name='Ali', suspect_b_name='Salma',
@@ -375,7 +378,7 @@ def test_provider_independent_full_live_flow(env, monkeypatch, target, accused):
     assert report.json()['concept_completed'] is (accused == target)
     assert report.json()['application_passed'] is True
     assert client.get(f'/api/rounds/{rid}').json()['submission_result'] == report.json()
-    assert calls == ['RoundSetup', 'SuspectDialogueResponse', 'AssessmentResult']
+    assert calls == ['RoundSetup', 'RoundAccuracyReview', 'SuspectDialogueResponse', 'AssessmentResult']
 
 
 def test_missing_model_returns_503_without_barring_notes_upload(env, monkeypatch):
@@ -478,7 +481,7 @@ def test_ai_retry_restores_saved_draft_without_upload(env):
     assert res.status_code == 201, res.text
     did = res.json()['document_id']
     assert res.json()['ai_concepts'] == 0 and res.json()['manual_drafts'] == 1
-    assert any('rate limit' in w for w in res.json()['warnings'])
+    assert any('study assistant is busy' in w and '60 seconds' in w for w in res.json()['warnings'])
     url = f'/api/documents/{did}/retry-concepts'
     original = client.get(f'/api/documents/{did}/concepts').json()
     assert original['extraction_report']['pending_passage_ids']
@@ -571,7 +574,7 @@ def test_smart_lecture_checkpoints_resume_and_review(env):
     assert state['vision']==1
     assert client.post(endpoint).json()['extraction_report']['processing']['phase']=='map'
     paused=client.post(endpoint).json()['extraction_report']['processing']
-    assert paused['error']=='AI provider rate limit reached' and paused['retry_at']
+    assert paused['error']=='The study assistant is busy. Your lecture is saved.' and paused['retry_at']
     assert client.get(f'/api/documents/{did}/pdf').content==data
     identity.update(id='user-bob',email='bob@example.test')
     assert client.post(endpoint).status_code==404
@@ -974,3 +977,105 @@ def test_sqlite_engine_enforces_foreign_keys(monkeypatch, tmp_path):
     finally:
         engine.dispose()
         get_engine.cache_clear()
+
+
+def test_quality_review_is_durable_before_publishing(env):
+    import json
+    from app.services import lecture_pipeline as pipeline
+    client, _, monkeypatch, _ = env
+    for key, value in {'AI_MODE':'live','CONCEPT_EXTRACTION_MODE':'ai',
+                       'PDF_EXTRACTION_MODE':'smart','PDF_EXTRACTION_PROVIDER':'local',
+                       'LECTURE_SINGLE_CALL':'true','LECTURE_QUALITY_REVIEW':'true'}.items():
+        monkeypatch.setenv(key, value)
+    calls = []
+    class Reviewer:
+        def complete(self, messages, **kwargs):
+            data = json.loads(messages[1]['content'])
+            calls.append(data)
+            if 'sources' in data:
+                return json.dumps({'topics':[{'title':'TCP numbering','source_ids':[p['id'] for p in data['sources']]}]})
+            return json.dumps({'groups':[{'title':'TCP sequence numbers','topic_ids':[t['id'] for t in data['topics']]}]})
+    monkeypatch.setattr(pipeline, 'get_provider', lambda: Reviewer())
+    did = notes(client).json()['document_id']
+    endpoint = f'/api/documents/{did}/advance'
+    assert client.post(endpoint).json()['extraction_report']['processing']['phase'] == 'map'
+    mapped = client.post(endpoint).json()
+    assert mapped['extraction_report']['processing']['phase'] == 'review'
+    assert not mapped['concepts'] and len(calls) == 1
+    complete = client.post(endpoint).json()
+    assert complete['extraction_report']['processing']['review_result'] == 'reviewed'
+    assert complete['concepts'][0]['title'] == 'TCP sequence numbers'
+    assert not complete['concepts'][0]['is_approved']
+    assert len(calls) == 2
+    assert client.post(endpoint).json()['extraction_report']['processing']['phase'] == 'complete'
+    assert len(calls) == 2
+
+
+def test_recovery_does_not_spend_questions_or_save_bad_grades(env, fake_ai):
+    from app.ai.providers import AIInvalidResponse
+    client, _, monkeypatch, _ = env
+    doc = notes(client).json()
+    concept = client.get(f'/api/documents/{doc["document_id"]}/concepts').json()['concepts'][0]
+    rid = client.post('/api/rounds/start', json={'concept_id': concept['concept_id']}).json()['round_id']
+    def fail(*args):
+        raise AIInvalidResponse('private structured output diagnostic')
+    monkeypatch.setattr(ai, 'generate_suspect_replies', fail)
+    monkeypatch.setattr(ai, 'grade_submission', fail)
+    res = client.post(f'/api/rounds/{rid}/ask', json={'question': 'Why?'})
+    assert res.status_code == 422
+    assert res.json()['error_code'] == 'INVALID_AI_RESPONSE'
+    assert 'progress is safe' in res.json()['message'] and 'private' not in res.text
+    assert client.get(f'/api/rounds/{rid}').json()['questions_remaining'] == 3
+    res = client.post(f'/api/rounds/{rid}/submit', json={
+        'accused_suspect': 'B', 'explanation': 'SYN counts', 'application_answer': '101'})
+    assert res.status_code == 422 and 'progress is safe' in res.json()['message']
+    active = client.get(f'/api/rounds/{rid}').json()
+    assert active['questions_remaining'] == 3 and active.get('submission_result') is None
+
+
+def test_replace_unfinished_case_preserves_lecture_and_other_users(env, fake_ai):
+    client, identity, _, _ = env
+    doc = notes(client).json()
+    concept = client.get(f'/api/documents/{doc["document_id"]}/concepts').json()['concepts'][0]
+    rid = client.post('/api/rounds/start', json={'concept_id': concept['concept_id']}).json()['round_id']
+    identity.update(id='user-bob', email='bob@example.test')
+    assert client.post(f'/api/rounds/{rid}/discard').status_code == 404
+    identity.update(id='user-alice', email='alice@example.test')
+    assert client.post(f'/api/rounds/{rid}/discard').status_code == 204
+    assert client.post(f'/api/rounds/{rid}/discard').status_code == 204
+    assert client.get(f'/api/rounds/{rid}').status_code == 404
+    assert client.get(f'/api/documents/{doc["document_id"]}/concepts').status_code == 200
+    new_id = client.post('/api/rounds/start', json={'concept_id': concept['concept_id']}).json()['round_id']
+    assert new_id != rid
+    res = client.post(f'/api/rounds/{new_id}/submit', json={
+        'accused_suspect':'B', 'explanation':'SYN consumes one', 'application_answer':'101'})
+    assert res.status_code == 200
+    assert client.post(f'/api/rounds/{new_id}/discard').status_code == 409
+
+
+def test_live_round_draft_is_bound_to_saved_source_and_reused(env):
+    from test_structured_recovery import setup_transport, reply
+    client, _, monkeypatch, _ = env
+    monkeypatch.setenv('AI_MODE', 'live')
+    doc = notes(client).json()
+    concept = client.get(f'/api/documents/{doc["document_id"]}/concepts').json()['concepts'][0]
+    cid = concept['concept_id']
+    assert client.put(f'/api/concepts/{cid}', json={
+        'title': 'TCP handshake', 'summary': 'SYN consumes a number.', 'is_approved': True}).status_code == 200
+    draft = dict(suspect_a_name='Ali', suspect_b_name='Salma',
+        suspect_a_initial_claim='SYN consumes a sequence number.',
+        suspect_b_initial_claim='SYN consumes no sequence number.',
+        flawed_suspect_id='B', misconception_logic='SYN uses a number.',
+        application_question='What does ACK acknowledge?', evidence_id=1)
+    _, calls = setup_transport(monkeypatch, [
+        reply(dict(draft, evidence_id=999)), reply(draft), reply(dict(suspect_a='correct', suspect_b='incorrect', application_solvable=True, evidence_supports_correct_claim=True, rubric_consistent=True))])
+    response = client.post('/api/rounds/start', json={'concept_id': cid})
+    assert response.status_code == 200, response.text
+    rid = response.json()['round_id']
+    public = client.get(f'/api/rounds/{rid}').json()
+    assert public['suspect_a']['cited_pages'] == [1]
+    assert public['suspect_b']['cited_pages'] == [1]
+    assert public['questions_remaining'] == 3
+    assert 'flawed_suspect_id' not in public
+    assert client.post('/api/rounds/start', json={'concept_id': cid}).json()['round_id'] == rid
+    assert len(calls) == 3

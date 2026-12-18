@@ -7,6 +7,7 @@ import os
 import logging
 import uuid
 import hashlib
+import math
 from threading import Lock
 from datetime import datetime, timezone, timedelta
 from pydantic import ValidationError
@@ -32,7 +33,9 @@ from app.api.contracts import (
 )
 from app.models import get_session, User, Document, SourcePassage, Concept, InvestigationRound, RoundRecord
 from app.services.pdf_parser import MAX_BYTES, ExtractionError, extract_pdf, extract_note_passages, VISION_LABEL
+from app.services.study_text import body_text, clean_source_text, has_study_content, section_chunks, valid_topic_title
 from app.services.storage import store_pdf, read_pdf, delete_pdf
+from app.services.math_quality import suspect_math_transcription
 from app.services import lecture_pipeline as pipeline, paddleocr
 from fastapi.responses import Response
 
@@ -53,27 +56,37 @@ def problem(status: int, code: str, message: str):
 
 
 def ai_enabled() -> bool:
-    return os.getenv('AI_MODE', 'disabled').lower() == 'live'
+    return os.getenv('AI_MODE', 'disabled').strip().lower() == 'live'
+
+
+AI_RECOVERY_MESSAGE = 'We couldn’t prepare a reliable response this time. Your progress is safe. Please try again.'
 
 
 def safe_ai_call(func_, *args):
     if not ai_enabled():
-        problem(503, 'AI_NOT_READY', 'Live AI is disabled. Configure a provider, set AI_MODE=live, and restart the backend.')
+        problem(503, 'AI_NOT_READY', 'The study assistant is currently unavailable. Please try again later.')
     try:
         return func_(*args)
     except NotImplementedError:
-        problem(503, 'AI_NOT_READY', 'The AI implementation has not been provided yet by Student 3.')
+        problem(503, 'AI_NOT_READY', 'The study assistant is currently unavailable. Please try again later.')
     except AIConfigurationError:
-        problem(503, 'AI_NOT_CONFIGURED', 'Select a valid AI provider, model, and API key on the server.')
+        problem(503, 'AI_NOT_CONFIGURED', 'The study assistant is temporarily unavailable. Please try again later.')
     except AIProviderError as exc:
-        problem(503, 'AI_UNAVAILABLE', exc.public_reason + '. Retry after checking the provider; no question or answer was saved.')
+        if exc.status == 429:
+            seconds = max(1, math.ceil(exc.retry_after or 60))
+            raise HTTPException(status_code=503, headers={'Retry-After': str(seconds)},
+                detail={'error_code': 'AI_UNAVAILABLE', 'message':
+                    f'The study assistant is busy. Please try again in about {seconds} seconds. Your progress is safe.'})
+        problem(503, 'AI_UNAVAILABLE', 'The study assistant is temporarily unavailable. Your progress is safe. Please try again later.')
     except AIInvalidResponse:
-        problem(422, 'INVALID_AI_RESPONSE', 'The model did not return valid structured data.')
+        logger.warning('AI recovery exhausted: operation=%s category=invalid_response', func_.__name__)
+        problem(422, 'INVALID_AI_RESPONSE', AI_RECOVERY_MESSAGE)
     except (UngroundedGeneration, ValueError):
-        problem(422, 'UNGROUNDED_AI_OUTPUT', 'AI result failed source-validation checks.')
+        logger.warning('AI recovery exhausted: operation=%s category=grounding', func_.__name__)
+        problem(422, 'UNGROUNDED_AI_OUTPUT', AI_RECOVERY_MESSAGE)
     except Exception as exc:
         logger.error('Unexpected AI operation failure: operation=%s type=%s', func_.__name__, type(exc).__name__)
-        problem(503, 'AI_UNAVAILABLE', 'The AI service is temporarily unavailable. No answer or question has been saved.')
+        problem(503, 'AI_UNAVAILABLE', 'The study assistant is temporarily unavailable. Your progress is safe. Please try again later.')
 
 
 def ensure_user(db: Session, user: CurrentUser):
@@ -100,7 +113,8 @@ def my_concept(db: Session, user: CurrentUser, concept_id: str) -> Concept:
 
 
 def my_round(db: Session, user: CurrentUser, round_id: str) -> InvestigationRound:
-    result = db.scalar(select(InvestigationRound).where(InvestigationRound.id == round_id, InvestigationRound.user_id == user.id))
+    result = db.scalar(select(InvestigationRound).where(InvestigationRound.id == round_id, InvestigationRound.user_id == user.id,
+        InvestigationRound.state != 'discarded'))
     if not result:
         problem(404, 'NOT_FOUND', 'Round not found.')
     return result
@@ -122,16 +136,36 @@ def passages_for_concept(db: Session, concept: Concept) -> list[SourcePassage]:
         if len(order) > 2:
             order = [0, len(rows)-1] + order[1:-1]
         for i in order:
-            cost = len(rows[i].text_content) + 160
+            if not has_study_content(rows[i].text_content):
+                continue
+            cost = len(clean_source_text(rows[i].text_content)) + 160
             if selected and size + cost > 6500:
                 continue
             selected.append(rows[i]); size += cost
+        # Already-uploaded OCR concepts may have hidden native passages saved
+        # on the same page. Recover those without re-uploading or calling OCR.
+        risky_pages = {p.page_number for p in selected if suspect_math_transcription(p.text_content)}
+        extra_size = 0
+        if risky_pages:
+            alternatives = db.scalars(select(SourcePassage).where(
+                SourcePassage.document_id == concept.document_id,
+                SourcePassage.page_number.in_(risky_pages),
+                SourcePassage.id.not_in(ids),
+            ).order_by(SourcePassage.page_number, SourcePassage.id)).all()
+            for p in alternatives:
+                if (p.text_content.lstrip().startswith('[') or suspect_math_transcription(p.text_content)
+                        or not has_study_content(p.text_content)):
+                    continue
+                cost = len(clean_source_text(p.text_content)) + 160
+                if extra_size + cost <= 2200:
+                    selected.append(p)
+                    extra_size += cost
         return sorted(selected, key=lambda p:(p.page_number,p.id))
     return rows
 
 
 def passages_for_ai(rows: list[SourcePassage]) -> list[PassageInput]:
-    return [PassageInput(passage_id=p.id, page_number=p.page_number, text_content=p.text_content) for p in rows]
+    return [PassageInput(passage_id=p.id, page_number=p.page_number, text_content=clean_source_text(p.text_content)) for p in rows if has_study_content(p.text_content)]
 
 
 def public_concept(db: Session, concept: Concept) -> ConceptItem:
@@ -142,7 +176,7 @@ def public_concept(db: Session, concept: Concept) -> ConceptItem:
     explanation = (report.get('_explanations') or {}).get(concept.id)
     if explanation and explanation.get('title') != concept.title:
         explanation = None
-    return ConceptItem(concept_id=concept.id, title=concept.title, summary=concept.summary,
+    return ConceptItem(concept_id=concept.id, title=concept.title, summary=clean_source_text(concept.summary) if concept.id in report.get('_source_first_ids', []) else concept.summary,
         source_first=concept.id in report.get('_source_first_ids', []),
         explanation={k:v for k,v in explanation.items() if k != 'title'} if explanation else None,
         source_passage_ids=concept.source_passage_ids or [], page_numbers=concept.page_numbers or [],
@@ -180,7 +214,8 @@ def public_round(db: Session, round_: InvestigationRound) -> InvestigationRoundR
             initial_claim=setup.suspect_a_initial_claim, cited_pages=setup.suspect_a_cited_pages),
         suspect_b=SuspectCardData(id='B', name=setup.suspect_b_name,
             initial_claim=setup.suspect_b_initial_claim, cited_pages=setup.suspect_b_cited_pages),
-        source_passages=[SourcePassageDTO(passage_id=p.id, page=p.page_number, text=p.text_content) for p in rows],
+        source_passages=[SourcePassageDTO(passage_id=p.id, page=p.page_number, text=clean_source_text(p.text_content),
+            math_uncertain=suspect_math_transcription(p.text_content)) for p in rows if has_study_content(p.text_content)],
         application_question=setup.application_question,
         dialogue_history=[DialogueTurnDTO.model_validate({k: v for k, v in turn.items() if k != 'idempotency_key'}) for turn in history],
         submission_result=stored_result(record) if (round_.state == 'submitted' and record and record.grading_feedback_json) else None,
@@ -190,7 +225,7 @@ def public_round(db: Session, round_: InvestigationRound) -> InvestigationRoundR
 
 def check_pages(pages: list[int], rows: list[SourcePassage]):
     if not pages or not set(pages).issubset({p.page_number for p in rows}):
-        problem(422, 'UNGROUNDED_AI_OUTPUT', 'AI returned citations not present in the approved source passages.')
+        problem(422, 'UNGROUNDED_AI_OUTPUT', AI_RECOVERY_MESSAGE)
 
 
 @router.get('/health')
@@ -289,22 +324,22 @@ async def upload_document(user: Auth, db: DB, file: UploadFile | None = File(Non
     ai_review_count = sum(not approved for _, approved in items)
     # Never fabricate an AI result or cut off a paragraph. A fallback is the actual
     # extracted passage, clearly labelled and unapproved, not an AI summary.
-    review_rows = [p for p in passages if p.id in review_ids and not p.text_content.startswith(VISION_LABEL)]
+    review_rows = [p for p in passages if p.id in review_ids and not p.text_content.startswith(VISION_LABEL) and has_study_content(p.text_content)]
     if len(review_rows) > 12:
         extraction_warnings.append('Manual drafts sampled across 12 passages; all extracted source passages remain saved.')
         review_rows = [review_rows[round(i*(len(review_rows)-1)/11)] for i in range(12)]
     items.extend((ExtractedConceptItem(title=f'Manual review — page {p.page_number}',
-                 summary=p.text_content, source_passage_ids=[p.id], page_numbers=[p.page_number]), False)
+                 summary=clean_source_text(p.text_content), source_passage_ids=[p.id], page_numbers=[p.page_number]), False)
                  for p in review_rows)
     doc.extraction_report = {**doc.extraction_report, 'warnings': extraction_warnings,
         'extraction_mode': extraction_mode, 'ai_concepts': ai_count,
         'ai_review_concepts': ai_review_count, 'manual_drafts': len(review_rows),
-        'pending_passage_ids': sorted(p.id for p in passages if p.id in review_ids and not p.text_content.startswith(VISION_LABEL))}
+        'pending_passage_ids': sorted(p.id for p in passages if p.id in review_ids and not p.text_content.startswith(VISION_LABEL) and has_study_content(p.text_content))}
     if smart:
         extraction_provider = os.getenv("PDF_EXTRACTION_PROVIDER", "groq").strip().lower() if file else "groq"
         if extraction_provider not in ("groq", "paddleocr", "auto", "local"):
             problem(503, "INVALID_CONFIGURATION", "PDF_EXTRACTION_PROVIDER must be groq, paddleocr, auto or local.")
-        job = pipeline.new_job(visual_candidates, extraction_provider, source_first=pipeline.source_first_enabled(), single_call=pipeline.single_call_enabled())
+        job = pipeline.new_job(visual_candidates, extraction_provider, source_first=pipeline.source_first_enabled(), single_call=pipeline.single_call_enabled(), quality_review=pipeline.quality_review_enabled())
         if file and extraction_provider in pipeline.REMOTE_PROVIDERS:
             # Owner-scoped cache, keyed on bytes and parsing configuration.
             # Only reuse complete, nonempty remote transcriptions, never another user's data.
@@ -317,14 +352,24 @@ async def upload_document(user: Auth, db: DB, file: UploadFile | None = File(Non
                 ).order_by(Document.created_at.desc())).all()
                 for prior in candidates:
                     old = (prior.extraction_report or {}).get('_job', {})
-                    if old.get('visual_done') != visual_candidates or old.get('vision_empty') or old.get('phase') == 'vision':
+                    if old.get('ocr_fallback') or old.get('visual_done') != visual_candidates or old.get('vision_empty') or old.get('phase') == 'vision':
                         continue
                     cached = list(db.scalars(select(SourcePassage).where(SourcePassage.document_id == prior.id).order_by(SourcePassage.page_number, SourcePassage.id)))
                     cached = [p for p in cached if p.text_content.startswith(paddleocr.PADDLE_LABEL)]
                     if {p.page_number for p in cached} != set(visual_candidates):
                         continue
-                    for i, p in enumerate(cached):
-                        passages.append(SourcePassage(id=f'pas_{doc_id[4:]}_cache_{i:04d}', document_id=doc_id, page_number=p.page_number, text_content=p.text_content))
+                    rebuilt = []
+                    empty_pages = []
+                    for page in visual_candidates:
+                        text = '\n\n'.join(body_text(p.text_content) for p in cached if p.page_number == page)
+                        parts = section_chunks(text)
+                        if not parts:
+                            empty_pages.append(page)
+                        for part in parts:
+                            rebuilt.append(SourcePassage(id=f'pas_{doc_id[4:]}_cache_{len(rebuilt):04d}',
+                                document_id=doc_id, page_number=page, text_content=paddleocr.PADDLE_LABEL+'\n\n'+part))
+                    passages.extend(rebuilt)
+                    job['vision_empty'] = empty_pages
                     job.update(visual_done=list(visual_candidates), phase='map', remote_state='done', cache_hit=True)
                     break
         doc.extraction_report = {**doc.extraction_report, '_job': job, 'processing': pipeline.public_progress(job), 'passages_extracted': len(passages)}
@@ -465,7 +510,9 @@ def _advance_lecture_locked(document_id: str, user: Auth, db: DB, local_topics: 
         job = {**job, 'source_first': True}
     if pipeline.single_call_enabled():
         job = {**job, 'source_first': True, 'single_call': True}
-    local_topics = local_topics and job.get('source_first', False) and job['phase'] in ('map', 'organize')
+        if job['phase'] in ('vision', 'map') and not job.get('mapped_ids'):
+            job['quality_review'] = pipeline.quality_review_enabled()
+    local_topics = local_topics and job.get('source_first', False) and job['phase'] in ('map', 'organize', 'review')
     if job.get('retry_at') and not local_topics and not (job.get('single_call') and job['phase'] in ('map', 'organize')) and not (job['phase'] == 'write' and job.get('source_first')) and datetime.fromisoformat(job['retry_at']) > datetime.now(timezone.utc):
         return concepts(document_id, user, db)
     if job.get('poll_at') and job['phase'] == 'vision' and datetime.fromisoformat(job['poll_at']) > datetime.now(timezone.utc):
@@ -491,9 +538,9 @@ def _advance_lecture_locked(document_id: str, user: Auth, db: DB, local_topics: 
         new_sources.clear(); new_concepts.clear()
         next_job = dict(job)
         next_job['revision'] += 1
-        next_job['error'] = (exc.public_reason if isinstance(exc, AIProviderError) else
-            ('Check PADDLEOCR_ACCESS_TOKEN and PADDLEOCR_MODEL in backend/.env.' if job.get('extraction_provider') in pipeline.REMOTE_PROVIDERS and job['phase'] == 'vision' else 'Check the AI provider and vision model configuration.') if isinstance(exc, AIConfigurationError) else
-            (str(exc) if isinstance(exc, pipeline.LectureValidationError) else 'The AI returned invalid or incomplete data during ' + job['phase'] + '. Your previous progress is saved; resume to retry.' if isinstance(exc, (AIInvalidResponse, ValidationError)) else 'This step could not be processed. Your previous progress is saved; resume to retry.'))
+        next_job['error'] = ('The study assistant is busy. Your lecture is saved.'
+            if isinstance(exc, AIProviderError) and exc.status == 429 else
+            'We need a moment before continuing. Your lecture and finished work are saved.')
         if isinstance(exc, AIProviderError) and exc.status == 429:
             next_job['retry_at'] = (datetime.now(timezone.utc) + timedelta(seconds=exc.retry_after or 60)).isoformat()
         else:
@@ -502,16 +549,29 @@ def _advance_lecture_locked(document_id: str, user: Auth, db: DB, local_topics: 
         'passages_extracted': len(rows)+len(new_sources), 'vision_pages': [p for p in next_job['visual_done'] if p not in next_job.get('vision_empty', [])],
         'ai_concepts': next_job['written'], 'ai_review_concepts': next_job['written'], 'manual_drafts': 0})
     if next_job.get('extraction_provider') in pipeline.REMOTE_PROVIDERS:
-        report['paddleocr_pages'] = [p for p in next_job['visual_done'] if p not in next_job.get('vision_empty', [])]
+        report['paddleocr_pages'] = next_job.get('paddle_pages', [p for p in next_job['visual_done'] if p not in next_job.get('vision_empty', [])])
         report['vision_pages'] = []
-        if next_job.get('vision_empty'):
-            report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [f"PaddleOCR returned no text on page {p}; inspect the original PDF." for p in next_job['vision_empty']]))
+        if next_job.get('ocr_fallback'):
+            report['backup_ocr_pages'] = next_job.get('fallback_remote', []) + next_job.get('fallback_local', [])
+            report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [
+                'Some pages needed another reading method. Check equations, diagrams and tables against the original PDF.']))
+            if next_job.get('fallback_unreadable'):
+                report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [
+                    f"Page {p}: no reliable text could be recovered; inspect the original PDF." for p in next_job['fallback_unreadable']]))
+        elif next_job.get('vision_empty'):
+            report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [f"Page {p} could not be read reliably. Check it in the original PDF." for p in next_job['vision_empty']]))
     if next_job.get('source_first') and new_concepts:
         report['_source_first_ids'] = list(dict.fromkeys(report.get('_source_first_ids', []) + [c.id for c in new_concepts]))
     if next_job.get('visual_skipped'):
         report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + ['Visual analysis was skipped in fast mode. Check the original PDF for equations and diagrams.']))
     if next_job.get('local_grouping'):
-        report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + ['Some topic mapping used local source headings instead of AI; review the groupings.']))
+        report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + ['Some topics were prepared directly from the lecture. Review them before investigating.']))
+    if next_job.get('review_result') in ('fallback', 'skipped'):
+        report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [
+            'Some topics still need your review. Read and approve them before investigating.']))
+    if next_job.get('unmapped_ids'):
+        report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [
+            f"{len(next_job['unmapped_ids'])} readable source passages could not be assigned a meaningful concept. They are saved in the original document, not published as placeholder topics."]))
     if next_job['phase'] == 'complete':
         report['warnings'] = list(dict.fromkeys(report.get('warnings', []) + [
             'Extracted material and AI-generated explanations require review against the original PDF.',
@@ -589,7 +649,8 @@ def get_passages(document_id: str, user: Auth, db: DB):
     my_document(db, user, document_id)
     rows = db.scalars(select(SourcePassage).where(SourcePassage.document_id == document_id)
                       .order_by(SourcePassage.page_number, SourcePassage.id)).all()
-    return [SourcePassageDTO(passage_id=p.id, page=p.page_number, text=p.text_content) for p in rows]
+    return [SourcePassageDTO(passage_id=p.id, page=p.page_number, text=clean_source_text(p.text_content),
+            math_uncertain=suspect_math_transcription(p.text_content)) for p in rows if has_study_content(p.text_content)]
 
 
 @router.get('/api/documents/{document_id}/pdf')
@@ -633,7 +694,7 @@ def explain_concept(concept_id: str, user: Auth, db: DB):
             problem(409, 'NOT_SOURCE_FIRST', 'AI explanations are available for published source-first concepts.')
         rows = list(db.scalars(select(SourcePassage).where(SourcePassage.document_id == doc.id,
             SourcePassage.id.in_(concept.source_passage_ids)).order_by(SourcePassage.page_number, SourcePassage.id)))
-        chunks = list(pipeline.batches(rows))
+        chunks = list(pipeline.batches([p for p in rows if has_study_content(p.text_content)]))
         if not chunks:
             problem(422, 'MISSING_SOURCE', 'No saved source is available for this topic.')
         cache = dict(report.get('_explanations') or {})
@@ -644,7 +705,8 @@ def explain_concept(concept_id: str, user: Auth, db: DB):
         if len(parts) >= len(chunks):
             return public_concept(db, concept)
         selected = chunks[len(parts)]
-        # One bounded provider call per click. An interrupted request never
+        # One explanation part per click, with bounded invalid-output recovery.
+        # An interrupted request never
         # erases the original notes or previously cached explanation parts.
         text = safe_ai_call(pipeline.explain_sources, concept.title, selected)
         parts.append({'text': text, 'pages': sorted({p.page_number for p in selected})})
@@ -693,16 +755,20 @@ def start_round(body: StartRoundRequest, user: Auth, db: DB):
     if not rows:
         problem(422, 'MISSING_SOURCE', 'Concept has no usable source passages.')
     src = passages_for_ai(rows)
+    if not src:
+        problem(422, 'MISSING_SOURCE', 'This topic contains no readable study material. Upload the original lecture again to rebuild its topics.')
     source_first = concept.id in (concept.document.extraction_report or {}).get('_source_first_ids', [])
+    if not valid_topic_title(concept.title):
+        problem(422, 'INVALID_TITLE', 'This topic is a formatting artifact. Upload the original lecture again to rebuild its topics.')
     item = ExtractedConceptItem(title=concept.title, summary='Use the supplied source passages to investigate this topic.' if source_first else concept.summary,
-                                source_passage_ids=[p.id for p in rows] if source_first else concept.source_passage_ids,
-                                page_numbers=sorted({p.page_number for p in rows}) if source_first else concept.page_numbers)
+                                source_passage_ids=[p.passage_id for p in src],
+                                page_numbers=sorted({p.page_number for p in src}))
     setup = safe_ai_call(ai.generate_investigation_round, item, src)
     try:
         setup = RoundSetup.model_validate(setup)
         validate_round_setup(setup, src)
     except (ValueError, UngroundedGeneration):
-        problem(422, 'UNGROUNDED_AI_OUTPUT', 'Generated round did not match the lecture source.')
+        problem(422, 'UNGROUNDED_AI_OUTPUT', AI_RECOVERY_MESSAGE)
     ensure_user(db, user)
     round_ = InvestigationRound(id=uid('rnd'), concept_id=concept.id, user_id=user.id,
                                 private_setup=setup.model_dump(), questions_asked_count=0, state='questioning')
@@ -721,6 +787,25 @@ def start_round(body: StartRoundRequest, user: Auth, db: DB):
             return StartRoundResponse(round_id=existing.id)
         raise
     return StartRoundResponse(round_id=round_.id)
+
+
+@router.post('/api/rounds/{round_id}/discard', status_code=204)
+def discard_round(round_id: str, user: Auth, db: DB):
+    # Only unsubmitted rounds may be abandoned, with a conditional update
+    # so a concurrent submission cannot silently lose completed work.
+    result = db.execute(update(InvestigationRound).where(
+        InvestigationRound.id == round_id, InvestigationRound.user_id == user.id,
+        InvestigationRound.state == 'questioning',
+    ).values(state='discarded'))
+    if not result.rowcount:
+        existing = db.scalar(select(InvestigationRound).where(
+            InvestigationRound.id == round_id, InvestigationRound.user_id == user.id))
+        if existing is None:
+            problem(404, 'NOT_FOUND', 'Round not found.')
+        if existing.state != 'discarded':
+            problem(409, 'ROUND_ALREADY_SUBMITTED', 'Completed investigations cannot be discarded.')
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get('/api/rounds/{round_id}', response_model=InvestigationRoundResponse)
@@ -776,7 +861,7 @@ def ask(round_id: str, body: AskQuestionRequest, user: Auth, db: DB,
         try:
             replies = SuspectDialogueResponse.model_validate(replies)
         except ValueError:
-            problem(422, 'INVALID_AI_RESPONSE', 'AI dialogue response does not match the agreed schema.')
+            problem(422, 'INVALID_AI_RESPONSE', AI_RECOVERY_MESSAGE)
         check_pages(replies.cited_pages, rows)
         turn = {'turn_number': updated, 'question': question,
                 'suspect_a_reply': replies.suspect_a_reply, 'suspect_b_reply': replies.suspect_b_reply,
@@ -816,7 +901,7 @@ def submit(round_id: str, body: SubmitRoundRequest, user: Auth, db: DB):
         try:
             assessment = AssessmentResult.model_validate(assessment)
         except ValueError:
-            problem(422, 'INVALID_AI_RESPONSE', 'AI grading result is not valid.')
+            problem(422, 'INVALID_AI_RESPONSE', AI_RECOVERY_MESSAGE)
         check_pages(assessment.source_citations, rows)
         result = SubmitRoundResponse(concept_completed=(body.accused_suspect == setup.flawed_suspect_id and assessment.explanation_score >= 1),
             application_passed=assessment.application_passed, correct_suspect=setup.flawed_suspect_id,

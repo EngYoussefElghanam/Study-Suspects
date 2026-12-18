@@ -3,13 +3,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut } from "lucide-react";
-import { Bricolage_Grotesque, Caveat, Instrument_Sans } from "next/font/google";
+import { Skyline } from "@/components/CaseArt";
+import { TryCase } from "@/components/TryCase";
 import { createClient } from "@/lib/supabase/client";
 import styles from "./login.module.css";
-
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
-const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body" });
-const note = Caveat({ subsets: ["latin"], variable: "--font-note" });
 
 /**
  * Never show raw backend errors to the user. Supabase returns the same
@@ -159,7 +156,7 @@ export default function LoginPage() {
             if (error || !data.url) throw error ?? new Error("Missing OAuth URL");
             window.location.assign(data.url);
         } catch {
-            setMessage("Google sign-in could not start. Try again or sign in with email. If this continues, check the Google provider settings.");
+            setMessage("Google sign-in couldn’t start. Try again, or sign in with your email.");
             setIsError(true);
             setGoogleLoading(false);
         }
@@ -191,65 +188,20 @@ export default function LoginPage() {
     }
 
     return (
-        <main className={`${styles.shell} ${display.variable} ${body.variable} ${note.variable}`}>
+        <main className={styles.shell}>
             <div className={styles.container}>
 
                 <div className={styles.layout}>
                     <section className={styles.story} aria-label="About Study Suspects">
-                        <h1 className={styles.headline}>
-                            Anyone can memorize.
-                            <br />
-                            Can you investigate?
-                        </h1>
-
-                        <p className={styles.description}>
-                            Two classmates explain the same idea. One of them is confidently wrong. You get three
-                            questions to find out who, and why.
-                        </p>
-
-                        <div className={styles.sheet} role="group" aria-label="Example investigation">
-                            <div className={styles.sheetTop}>
-                                <span className={styles.caseTitle}>Case 001</span>
-                                <span className={styles.caseTag}>Data structures</span>
+                        <div className="case-hero login-scene">
+                            <div className="hero-copy">
+                                <div className="kicker">Study Suspects</div>
+                                <h1>Find the <em>flaw.</em></h1>
+                                <p>Two classmates. Three questions. One mistaken claim. Can you prove who’s wrong?</p>
                             </div>
-                            <p className={styles.caseQuestion}>Which explanation holds up?</p>
-
-                            <div className={styles.statements}>
-                                <div className={styles.statement}>
-                                    <span className={styles.suspectName}>Suspect A</span>
-                                    <p>
-                                        “A stack removes the{" "}
-                                        <span className={styles.flaw}>
-                                            first
-                                            <svg
-                                                className={styles.pen}
-                                                viewBox="0 0 80 36"
-                                                preserveAspectRatio="none"
-                                                aria-hidden="true"
-                                            >
-                                                <path
-                                                    pathLength={1}
-                                                    d="M9 22 C4 8, 62 1, 74 13 C82 25, 28 36, 10 26 C3 20, 14 11, 30 8"
-                                                />
-                                            </svg>
-                                        </span>{" "}
-                                        item added.”
-                                    </p>
-                                </div>
-                                <div className={styles.statement}>
-                                    <span className={styles.suspectName}>Suspect B</span>
-                                    <p>“A stack removes the most recent item.”</p>
-                                </div>
-                            </div>
-
-                            <p className={styles.margin}>that’s a queue, not a stack!</p>
+                            <Skyline/>
                         </div>
-
-                        <ol className={styles.steps}>
-                            <li>Read the clues</li>
-                            <li>Question them</li>
-                            <li>Circle the flaw</li>
-                        </ol>
+                        <TryCase/>
                     </section>
 
                     <section className={styles.authArea} aria-label="Sign in to Study Suspects">

@@ -49,6 +49,13 @@ a specific conceptual misconception rather than simply recall definitions.
 Instructions:
 
 1. Use the provided concept as the central topic of the investigation.
+   Focus on one specific principle, step, runtime argument, or proof claim
+   with clear supporting evidence. If the material spans multiple subtopics,
+   choose a coherent question that can be answered from the supplied text.
+   Ignore layout/caption artifacts and OCR provenance labels. Do not invent
+   missing diagram information or guess ambiguous mathematical symbols.
+   When citing, prefer an exact contiguous sentence of explanatory prose
+   instead of a formula with uncertain transcription.
 2. Use only the information supported by the provided source passages.
 3. Generate two distinct suspect claims: Suspect A and Suspect B.
 4. One suspect must present a correct claim that is supported by the source.
@@ -276,8 +283,10 @@ concept correctly in a new situation.
 Instructions:
 
 1. SOURCE-GROUNDED EVALUATION:
-   - Use the provided source passages as the authoritative
-     reference for evaluating educational facts.
+   - Use intact source passages as evidence for educational facts.
+     Flagged OCR equations may be corrupt; cross-check them with worked examples and
+     the reviewed case before evaluating a student. Do not penalize mathematically
+     valid reasoning merely because a corrupted transcription disagrees.
    - Use the internal round context and answer key to identify
      the correct suspect and the intended misconception.
    - Do not introduce external knowledge or assumptions.

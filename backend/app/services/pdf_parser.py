@@ -7,6 +7,7 @@ import re
 import threading
 from typing import Iterable
 import fitz
+from app.services.study_text import clean_source_text, has_study_content, section_chunks, repair_numbered_heading, teachable_title
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_PAGES = 80
@@ -58,22 +59,38 @@ def _chunks(text):
 
 
 def _split_into_passages(text: str, page_number: int) -> Iterable[ExtractedPassage]:
-    # Keep nearby lines together so definitions and explanations retain context.
-    paragraphs = [_clean(p) for p in text.split('\n\n') if _clean(p)]
-    chunks, pending = [], ''
-    for paragraph in paragraphs:
-        if pending and len(pending) + len(paragraph) > PASSAGE_CHARS:
-            chunks.extend(_chunks(pending)); pending = ''
-        pending = (pending + '\n\n' + paragraph).strip()
-    if pending:
-        chunks.extend(_chunks(pending))
-    for i, content in enumerate(chunks, 1):
+    for i, content in enumerate(section_chunks(text, PASSAGE_CHARS), 1):
         yield ExtractedPassage(f'page-{page_number}-passage-{i}', page_number, content)
 
 
 def _blocks(page, textpage=None):
     blocks = page.get_text('blocks', textpage=textpage)
-    return [(fitz.Rect(b[:4]), _clean(b[4])) for b in blocks if b[6] == 0 and _clean(b[4])]
+    # Native typography gives us a safe heading signal without guessing from
+    # arbitrary prose. Never classify images or inflate OCR font metadata.
+    large = set()
+    if textpage is None:
+        layout = page.get_text('dict', flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
+        spans = [s for b in layout['blocks'] for line in b.get('lines', []) for s in line['spans']]
+        sizes = Counter()
+        for span in spans:
+            sizes[round(span['size'], 1)] += len(span['text'])
+        body_size = sizes.most_common(1)[0][0] if sizes else 0
+        for b in layout['blocks']:
+            lines = b.get('lines', [])
+            if len(lines) == 1 and body_size and all(s['size'] >= body_size * 1.25 for s in lines[0]['spans']):
+                rect = fitz.Rect(b['bbox'])
+                if abs((rect.x0+rect.x1)/2 - (page.rect.x0+page.rect.x1)/2) <= page.rect.width * .09:
+                    large.add(tuple(round(x, 1) for x in rect))
+    result = []
+    for b in blocks:
+        if b[6] != 0 or not _clean(b[4]):
+            continue
+        text = repair_numbered_heading(b[4].strip())
+        if (tuple(round(x, 1) for x in b[:4]) in large and '\n' not in text
+                and len(text) <= 100 and teachable_title(text) and not text.endswith(('.', '?', '!'))):
+            text = '## ' + text
+        result.append((fitz.Rect(b[:4]), text))
+    return result
 
 
 def _layout(page, blocks):
@@ -213,7 +230,7 @@ def extract_pdf_passages(data: bytes) -> list[ExtractedPassage]:
 
 
 def extract_note_passages(raw_text: str) -> list[ExtractedPassage]:
-    if len(raw_text.strip()) < MIN_DOCUMENT_CHARACTERS:
+    if len(clean_source_text(raw_text)) < MIN_DOCUMENT_CHARACTERS or not has_study_content(raw_text):
         raise ExtractionError('NOTES_TOO_SHORT', 'Provide at least 80 characters of notes.')
     if len(raw_text) > MAX_CHARS:
         raise ExtractionError('DOCUMENT_TOO_LONG','Split these notes into smaller lectures.')
@@ -258,3 +275,23 @@ def select_pdf_pages(data, pages):
             for page in pages:
                 subset.insert_pdf(source, from_page=page-1, to_page=page-1)
             return subset.tobytes(garbage=4, deflate=True)
+
+
+def render_backup_image(data, page_number):
+    """Render only one original page as a bounded grayscale JPEG."""
+    with _PDF_LOCK, fitz.open(stream=data, filetype='pdf') as doc:
+        page = doc[page_number - 1]
+        for pixels in (2000, 1600, 1200, 900):
+            scale = min(3.0, pixels / max(page.rect.width, page.rect.height))
+            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY, alpha=False)
+            image = pix.tobytes('jpeg', jpg_quality=75)
+            if len(image) <= 950_000:
+                return image
+    raise ExtractionError('BACKUP_IMAGE_TOO_LARGE', 'Could not fit the page into the backup OCR limit.')
+
+
+def local_ocr_page(data, page_number):
+    """Optional system Tesseract; unavailable installations fail safely."""
+    with _PDF_LOCK, fitz.open(stream=data, filetype='pdf') as doc:
+        page = doc[page_number - 1]
+        return clean_source_text('\n\n'.join(t for _, t in _layout(page, _ocr(page))))

@@ -45,3 +45,5 @@ def default_document_provider(monkeypatch):
     monkeypatch.setenv("LECTURE_SOURCE_FIRST", "false")
 
     monkeypatch.setenv("LECTURE_SINGLE_CALL", "false")
+
+    monkeypatch.setenv("LECTURE_QUALITY_REVIEW", "false")

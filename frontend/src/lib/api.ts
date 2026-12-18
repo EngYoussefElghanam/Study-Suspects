@@ -65,11 +65,19 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new Error(
-      "Could not connect to the API. Check the backend URL and your connection.",
+      "We couldn’t connect to your study workspace. Check your connection and try again.",
     );
   }
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
+    const code = details.error_code || details.detail?.error_code;
+    if (code === "INVALID_AI_RESPONSE" || code === "UNGROUNDED_AI_OUTPUT") {
+      throw new Error("We couldn’t prepare a reliable response this time. Your progress is safe. Please try again.");
+    }
+    if (code === "AI_NOT_CONFIGURED" || code === "AI_NOT_READY" ||
+        (code === "AI_UNAVAILABLE" && !response.headers.get("Retry-After"))) {
+      throw new Error("The study assistant is temporarily unavailable. Your progress is safe. Please try again later.");
+    }
     const fallbackMessage =
       response.status === 409
         ? "This action conflicts with the current round state (it may already have been submitted)."
@@ -89,6 +97,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const roundApi = {
+  discard: (id: string) => call<void>(`/rounds/${encodeURIComponent(id)}/discard`, { method: "POST" }),
   get: (id: string) =>
     call<InvestigationRoundResponse>(`/rounds/${encodeURIComponent(id)}`),
   ask: (id: string, data: AskQuestionRequest, requestKey: string) =>

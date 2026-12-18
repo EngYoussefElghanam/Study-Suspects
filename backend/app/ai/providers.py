@@ -13,10 +13,11 @@ class AIConfigurationError(Exception):
 
 class AIProviderError(Exception):
     """Raised when the AI provider request fails; no private response content."""
-    def __init__(self, message, *, status=None, retry_after=None):
+    def __init__(self, message, *, status=None, retry_after=None, connect_failure=False):
         super().__init__(message)
         self.status = status
         self.retry_after = retry_after
+        self.connect_failure = connect_failure
 
     @property
     def public_reason(self):
@@ -157,6 +158,10 @@ import json
 import logging
 import re
 import time
+from functools import lru_cache
+from threading import Lock
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import httpx
 from pydantic import ValidationError
 
@@ -173,13 +178,27 @@ _ENDPOINTS = {
 }
 
 
+class GenerationBudget:
+    """Shared number of generation attempts across nested operations."""
+    def __init__(self, attempts):
+        self.remaining = attempts
+
+    def consume(self):
+        if self.remaining <= 0:
+            return False
+        self.remaining -= 1
+        return True
+
+
 class CompatibleProvider:
     def __init__(self, model, key, url, timeout):
         self.model, self.key, self.url, self.timeout = model, key, url.rstrip('/'), timeout
 
-    def complete(self, messages, *, json_mode=False, model=None, retry_short=True, timeout=None):
+    def complete(self, messages, *, json_mode=False, model=None, retry_short=True, timeout=None, response_schema=None):
         payload = {'model': model or self.model, 'messages': messages}
-        if json_mode:
+        if response_schema is not None:
+            payload['response_format'] = {'type': 'json_schema', 'json_schema': response_schema}
+        elif json_mode:
             payload['response_format'] = {'type': 'json_object'}
         try:
             with httpx.Client(timeout=self.timeout if timeout is None else min(self.timeout, timeout)) as client:
@@ -213,20 +232,77 @@ class CompatibleProvider:
             # Never log the response body: it can contain lecture text or generated answers.
             safe_code = code if isinstance(code, str) and re.fullmatch(r'[a-zA-Z0-9_]{1,64}', code) else 'unknown'
             logger.warning('AI request rejected: status=%s code=%s', status, safe_code)
-            if json_mode and status == 400 and code == 'json_validate_failed':
+            if (json_mode or response_schema is not None) and status in (400, 422) and code == 'json_validate_failed':
                 raise AIInvalidResponse('Provider rejected generated JSON.') from exc
-            try:
-                retry_after = float(exc.response.headers.get('Retry-After', '0'))
-                if not 0 < retry_after < 7*86400:
-                    retry_after = None
-            except ValueError:
-                retry_after = None
+            retry_after = _retry_after(exc.response.headers.get('Retry-After'))
             raise AIProviderError('Provider request failed.', status=status, retry_after=retry_after) from exc
         except httpx.RequestError as exc:
             logger.warning('AI transport failed: %s', type(exc).__name__)
-            raise AIProviderError('Provider request failed.') from exc
+            raise AIProviderError('Provider request failed.', connect_failure=isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))) from exc
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise AIInvalidResponse('Unexpected provider response.') from exc
+
+    def generate_checked(self, schema, system_prompt, user_prompt, check, *, max_attempts=3, deadline=None, budget=None):
+        """One shared recovery budget for syntax, schema and evidence checks.
+
+        Strict output constrains shape, not truth. Never save unvalidated output.
+        Only retry definitive invalid generations; do not replay quota, network
+        or authorization failures here. The existing credential pool handles 401.
+        """
+        from app.ai.validation import UngroundedGeneration
+
+        shape = schema.model_json_schema()
+        strict_supported = (self.url == _ENDPOINTS['groq'] and self.model in {
+            'openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b',
+        })
+        # RoundSetup, SuspectDialogueResponse and AssessmentResult have flat,
+        # required properties and forbid extra keys. Keep local validators too.
+        strict_format = {'name': schema.__name__, 'strict': True, 'schema': shape}
+        modes = ('strict', 'json', 'plain') if strict_supported else ('json', 'plain', 'json')
+        # Keep one finite operation budget rather than a full timeout per retry.
+        deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + self.timeout)
+        prompt = system_prompt + '\nReturn only a JSON object matching this schema:\n' + json.dumps(shape)
+        correction = ''
+        for attempt, mode in enumerate(modes[:max_attempts], 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or (budget is not None and not budget.consume()):
+                break
+            messages = [{'role': 'system', 'content': prompt + correction},
+                        {'role': 'user', 'content': user_prompt}]
+            options = {'json_mode': mode == 'json', 'retry_short': False,
+                       'timeout': remaining}
+            if mode == 'strict':
+                options['response_schema'] = strict_format
+            try:
+                text = self.complete(messages, **options).strip()
+                fenced = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', text, re.S | re.I)
+                result = schema.model_validate_json(fenced.group(1) if fenced else text, strict=True)
+                if any(isinstance(value, str) and not value.strip()
+                       for value in result.model_dump().values()):
+                    raise AIInvalidResponse('Missing meaningful text.')
+                return check(result)
+            except AIProviderError as exc:
+                # Some deployments reject JSON Schema even for supported models.
+                # A definitive 400 can fall back once; never bypass rate limits.
+                if mode != 'strict' or exc.status != 400:
+                    raise
+                reason = 'schema_format_rejected'
+            except (AIInvalidResponse, ValidationError, UngroundedGeneration) as exc:
+                reason = type(exc).__name__
+            logger.warning('AI recovery: operation=%s attempt=%s reason=%s',
+                           schema.__name__, attempt, reason)
+            correction = (
+                '\nPrevious generation was rejected. Return a complete JSON object '
+                'with every required field, correct types, no extra fields and no Markdown. '
+                'Follow the original operation and schema; do not add extra fields. '
+                + ({
+                    'RoundDraft': 'Select a valid evidence_id and choose a simpler principle supported by that excerpt. Exactly one claim must be incorrect.',
+                    'RoundSetup': 'Copy exact evidence and choose a simpler supported principle. Exactly one claim must be incorrect.',
+                    'RoundAccuracyReview': 'Independently review the SAME proposed case; report its actual verdict, including negative verdicts.',
+                    'AssessmentResult': 'Keep the original task and grading rubric unchanged.',
+                }.get(schema.__name__, 'Use only supplied evidence and valid page numbers.'))
+            )
+        raise AIInvalidResponse('Model output failed validation after recovery.') from None
 
     def generate(self, schema, system_prompt, user_prompt):
         messages = [{'role': 'system', 'content': system_prompt + '\nReturn only a JSON object matching this schema:\n' + json.dumps(schema.model_json_schema())},
@@ -251,14 +327,142 @@ class CompatibleProvider:
                 raise AIInvalidResponse('Invalid structured response.') from exc
 
 
+
+def _retry_after(value):
+    if not value:
+        return None
+    try:
+        delay = float(value)
+    except ValueError:
+        try:
+            until = parsedate_to_datetime(value)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            delay = (until - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return delay if 0 < delay < 7 * 86400 else None
+
+
+class GroqKeyPool:
+    """Process-wide rotation of authorized credentials, not quota sharding.
+
+    Only a definitive 401 invalidates a credential. A 429 opens a shared
+    circuit for every credential. Never retry an ambiguous transport failure
+    via another key (the original completion may already have been billed).
+    """
+    def __init__(self, keys):
+        self.keys = keys
+        self.lock = Lock()
+        self.cursor = 0
+        self.disabled = set()
+        self.cooldown_until = 0.0
+
+    def choose(self, attempted):
+        with self.lock:
+            remaining = self.cooldown_until - time.monotonic()
+            if remaining > 0:
+                raise AIProviderError('Groq rate limit cooldown.', status=429, retry_after=remaining)
+            for _ in self.keys:
+                index = self.cursor
+                self.cursor = (self.cursor + 1) % len(self.keys)
+                if index not in self.disabled and index not in attempted:
+                    return index
+            raise AIProviderError('No valid Groq credentials available.', status=401)
+
+    def reject(self, index, error):
+        with self.lock:
+            if error.status == 401:
+                self.disabled.add(index)
+            elif error.status == 429:
+                self.cooldown_until = max(self.cooldown_until,
+                    time.monotonic() + (error.retry_after or 60))
+
+
+_pool_init_lock = Lock()
+
+
+@lru_cache(maxsize=8)
+def _groq_pool(keys):
+    return GroqKeyPool(keys)
+
+
+class PooledGroqProvider(CompatibleProvider):
+    def __init__(self, model, pool, url, timeout):
+        super().__init__(model, None, url, timeout)
+        self.pool = pool
+
+    def complete(self, messages, *, json_mode=False, model=None, retry_short=True, timeout=None, response_schema=None):
+        attempted = set()
+        deadline = time.monotonic() + min(self.timeout, timeout if timeout is not None else self.timeout)
+        # Try every configured credential on definitive authentication errors,
+        # including when the caller disables generation retries. The deadline
+        # and configured maximum of 16 keys bound this scan.
+        transient_retry_used = False
+        for _ in range(len(self.pool.keys)):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AIProviderError('Provider request deadline exceeded.')
+            index = self.pool.choose(attempted)
+            attempted.add(index)
+            client = CompatibleProvider(self.model, self.pool.keys[index], self.url, self.timeout)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AIProviderError('Provider request deadline exceeded.')
+                # Respect a shared rate-limit cooldown even if another request
+                # opened it after this request selected its key.
+                with self.pool.lock:
+                    cooldown = self.pool.cooldown_until - time.monotonic()
+                    disabled = index in self.pool.disabled
+                if cooldown > 0:
+                    raise AIProviderError('Groq rate limit cooldown.', status=429, retry_after=cooldown)
+                if disabled:
+                    break
+                try:
+                    return client.complete(messages, json_mode=json_mode, model=model,
+                        retry_short=False, timeout=remaining,
+                        **({"response_schema": response_schema} if response_schema is not None else {}))
+                except AIProviderError as exc:
+                    self.pool.reject(index, exc)
+                    if exc.status == 401:
+                        logger.warning('Groq credential rejected; trying next configured credential (%s checked).', len(attempted))
+                        break
+                    # Explicit server errors or pre-request connection failures
+                    # can recover with ONE short same-key retry. Never switch
+                    # accounts to bypass throttling/access restrictions, or
+                    # replay ambiguous read/write timeouts. This retry applies
+                    # to all call paths, even when generation retries are off.
+                    delay = exc.retry_after if exc.retry_after is not None else 0.5
+                    if (transient_retry_used or
+                            not (exc.status in (500, 502, 503, 504) or exc.connect_failure)
+                            or delay > 2 or time.monotonic() + delay >= deadline):
+                        raise
+                    transient_retry_used = True
+                    logger.warning('Groq temporary service failure; retrying once after a short wait.')
+                    time.sleep(delay)
+        raise AIProviderError('No valid Groq credentials available for this request.', status=401)
+
+
 def get_provider():
     name = os.getenv('AI_PROVIDER', 'openai').strip().lower()
-    model = os.getenv('AI_MODEL', '').strip()
+    model = os.getenv('AI_MODEL', '').strip() or os.getenv(f'{name.upper()}_MODEL', '').strip()
     key = os.getenv('AI_API_KEY', '').strip() or os.getenv(f'{name.upper()}_API_KEY', '').strip()
     url = os.getenv('AI_BASE_URL', '').strip() or _ENDPOINTS.get(name, '')
+    keys = ()
+    if name == 'groq':
+        # A comma/newline-separated server secret; never expose it to the UI.
+        configured = re.split(r'[,\s]+', os.getenv('GROQ_API_KEYS', '').strip())
+        keys = tuple(dict.fromkeys(k for k in [key, os.getenv('GROQ_API_KEY', '').strip(), *configured] if k))
+        if len(keys) > 16:
+            raise AIConfigurationError('Configure at most 16 Groq credentials.')
+        if keys:
+            key = keys[0]
+        if len(keys) > 1 and url.rstrip('/') != _ENDPOINTS['groq']:
+            raise AIConfigurationError('Multiple Groq keys require the official Groq endpoint.')
     if name == 'ollama':
         key = key or 'ollama'
-    if not model or not key or not url or os.getenv('AI_TRANSPORT', 'compatible') != 'compatible':
+    if not model or not key or not url or os.getenv('AI_TRANSPORT', 'compatible').strip().lower() != 'compatible':
         raise AIConfigurationError('Configure a compatible AI provider, model and API key.')
     try:
         timeout = float(os.getenv('AI_REQUEST_TIMEOUT', '90'))
@@ -266,4 +470,8 @@ def get_provider():
             raise ValueError()
     except ValueError as exc:
         raise AIConfigurationError('AI_REQUEST_TIMEOUT must be between 1 and 180.') from exc
+    if name == 'groq' and url.rstrip('/') == _ENDPOINTS['groq']:
+        with _pool_init_lock:
+            pool = _groq_pool(keys)
+        return PooledGroqProvider(model, pool, url, timeout)
     return CompatibleProvider(model, key, url, timeout)

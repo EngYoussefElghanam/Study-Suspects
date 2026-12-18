@@ -21,6 +21,10 @@ def test_random_slot_preserves_identity_and_grading(original, target, sample_con
         def generate(self, schema, system, user):
             if schema is RoundSetup:
                 return generated
+            if schema is interface.RoundAccuracyReview:
+                return schema(suspect_a='incorrect' if original == 'A' else 'correct',
+                    suspect_b='incorrect' if original == 'B' else 'correct',
+                    application_solvable=True, evidence_supports_correct_claim=True, rubric_consistent=True)
             payload = json.loads(user)
             seen.append(payload['internal_round'])
             if schema is SuspectDialogueResponse:

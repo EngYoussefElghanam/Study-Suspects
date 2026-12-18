@@ -5,9 +5,13 @@ import type { SubmitRoundRequest } from "@/types/contracts";
 
 export function DiagnosisModal({
   applicationQuestion,
+  active,
+  names,
   onSubmit,
   busy,
 }: {
+  active: boolean;
+  names: Record<"A" | "B", string>;
   applicationQuestion: string;
   onSubmit: (request: SubmitRoundRequest) => void;
   busy: boolean;
@@ -20,25 +24,11 @@ export function DiagnosisModal({
   const formRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
-    firstRadioRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        const active = document.activeElement;
-        if (
-          active instanceof HTMLElement &&
-          formRef.current?.contains(active)
-        ) {
-          active.blur();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+    if (active)
+      (formRef.current?.querySelector<HTMLInputElement>("input:checked") ?? firstRadioRef.current)?.focus({
+        preventScroll: true,
+      });
+  }, [active]);
 
   return (
     <form
@@ -59,11 +49,11 @@ export function DiagnosisModal({
         <h2 className="mt-1 text-xl font-bold text-ink">Ready to diagnose?</h2>
 
         <p className="mt-1 text-sm leading-6 text-muted">
-          Earn 6 marks: 2 for the suspect, 2 for your explanation, and 2 for the application answer.
+          Earn up to 2 marks each for your choice, explanation and application answer.
         </p>
       </div>
 
-      <div className="space-y-6 p-5 sm:p-6">
+      <fieldset disabled={busy} className="space-y-6 p-5 sm:p-6 min-w-0">
         <fieldset className="space-y-3">
           <legend className="mb-3 text-sm font-bold text-ink">
             01. Which classmate is mistaken? · 2 marks
@@ -109,8 +99,8 @@ export function DiagnosisModal({
                   </span>
 
                   <span>
-                    <span className="block text-sm font-bold text-ink">
-                      Suspect {id}
+                    <span className="block break-all text-sm font-bold text-ink">
+                      Suspect {id} · {names[id]}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted">
                       {selected ? "Selected" : "Choose this suspect"}
@@ -123,19 +113,12 @@ export function DiagnosisModal({
         </fieldset>
 
         <div className="space-y-2">
-          <label
-            htmlFor="diagnosis-explanation"
-            className="block text-sm font-bold text-ink"
-          >
+          <label htmlFor="diagnosis-explanation" className="block text-sm font-bold text-ink">
             02. Explain the misconception · 2 marks
           </label>
 
-          <p
-            id="diagnosis-explanation-help"
-            className="text-sm leading-6 text-muted"
-          >
-            Identify the flaw in the reasoning and support your explanation
-            using the source material.
+          <p id="diagnosis-explanation-help" className="text-sm leading-6 text-muted">
+            Identify the flaw in the reasoning and support your explanation using the source material.
           </p>
 
           <textarea
@@ -149,19 +132,13 @@ export function DiagnosisModal({
             placeholder="Explain what is incorrect and why..."
           />
 
-          <p
-            id="diagnosis-explanation-count"
-            className="text-right text-xs text-muted"
-          >
+          <p id="diagnosis-explanation-count" className="text-right text-xs text-muted">
             {explanation.length}/2000
           </p>
         </div>
 
         <div className="space-y-2">
-          <label
-            htmlFor="diagnosis-application"
-            className="block text-sm font-bold text-ink"
-          >
+          <label htmlFor="diagnosis-application" className="block text-sm font-bold text-ink">
             03. Apply your understanding · 2 marks
           </label>
 
@@ -185,10 +162,7 @@ export function DiagnosisModal({
             placeholder="Apply the concept to this new example..."
           />
 
-          <p
-            id="diagnosis-application-count"
-            className="text-right text-xs text-muted"
-          >
+          <p id="diagnosis-application-count" className="text-right text-xs text-muted">
             {applicationAnswer.length}/2000
           </p>
         </div>
@@ -200,15 +174,16 @@ export function DiagnosisModal({
             disabled={busy || !accused || !explanation.trim() || !applicationAnswer.trim()}
             type="submit"
           >
+            {busy && <span className="ss-spinner" aria-hidden="true" />}
             {busy ? "Checking your diagnosis..." : "Submit diagnosis"}
             {!busy && <span aria-hidden="true"></span>}
           </button>
 
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Review both answers before submitting your assessment.
+          <p role="status" className="mt-3 text-xs leading-5 text-muted">
+            {busy ? "Checking your answers against the saved lecture. This may take a few moments." : "Review both answers before submitting your assessment."}
           </p>
         </div>
-      </div>
+      </fieldset>
     </form>
   );
 }

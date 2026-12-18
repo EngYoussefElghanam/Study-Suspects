@@ -10,13 +10,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.services.study_text import clean_source_text, PADDLE_LABEL
 from app.ai.providers import AIConfigurationError, AIInvalidResponse, AIProviderError
 
 JOBS_URL = 'https://paddleocr.aistudio-app.com/api/v2/ocr/jobs'
 DEFAULT_MODEL = 'PaddleOCR-VL-1.6'
 MAX_RESULT_BYTES = 32 * 1024 * 1024
 MAX_MARKDOWN_CHARS = 600_000
-PADDLE_LABEL = '[PaddleOCR page transcription — verify against original PDF]'
 
 
 class PaddleError(AIProviderError):
@@ -118,11 +118,7 @@ def parse_pages(text, expected_pages):
                 markdown = page['markdown']['text']
                 if not isinstance(markdown, str):
                     raise TypeError()
-                # Remove image link syntax/HTML image elements, not formulas or
-                # tables. The original PDF remains available to inspect diagrams.
-                markdown = re.sub(r'!\[[^\]]*\]\([^\n)]*\)', '', markdown)
-                markdown = re.sub(r'<img\b[^>]*>', '', markdown, flags=re.I)
-                pages.append(markdown.strip())
+                pages.append(clean_source_text(markdown))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise AIInvalidResponse('Malformed PaddleOCR document result.') from exc
     if len(pages) != expected_pages:
