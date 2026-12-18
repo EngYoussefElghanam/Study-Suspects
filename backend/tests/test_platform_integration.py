@@ -363,7 +363,7 @@ def test_provider_independent_full_live_flow(env, monkeypatch, target, accused):
     rid = res.json()['round_id']
     round_view = client.get(f'/api/rounds/{rid}')
     assert round_view.status_code == 200, round_view.text
-    assert round_view.json()[f'suspect_{target.lower()}']['name'] == 'Salma'
+    assert round_view.json()[f'suspect_{target.lower()}']['name'] == interface.SUSPECT_NAMES[target]
     assert round_view.json()[f'suspect_{target.lower()}']['initial_claim'] == 'SYN never uses a number'
     r = client.post(f'/api/rounds/{rid}/ask', json={'question':'How does SYN work?'},
                     headers={'Idempotency-Key':'provider-round-key'})

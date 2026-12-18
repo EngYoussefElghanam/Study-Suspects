@@ -54,3 +54,20 @@ def test_valid_plain_prose_always_gets_review(monkeypatch):
     _, calls = setup_transport(monkeypatch, [reply(candidate()), reply(verdict())])
     assert interface.generate_investigation_round(*inputs())
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize('target', ['A', 'B'])
+def test_suspect_names_never_reveal_the_answer(monkeypatch, target):
+    draft = candidate()
+    draft.update(suspect_a_name='Dr. Accurate', suspect_b_name='Prof. Misconception',
+                 misconception_logic='Prof. Misconception wrongly assumes global optimality.')
+    monkeypatch.setattr(interface.secrets, 'choice', lambda _: target)
+    _, calls = setup_transport(monkeypatch, [reply(draft), reply(verdict())])
+    result = interface.generate_investigation_round(*inputs())
+    assert result.suspect_a_name == interface.SUSPECT_NAMES['A']
+    assert result.suspect_b_name == interface.SUSPECT_NAMES['B']
+    assert result.flawed_suspect_id == target
+    assert result.misconception_logic.startswith(interface.SUSPECT_NAMES[target])
+    assert 'Prof. Misconception' not in result.model_dump_json()
+    assert 'Dr. Accurate' not in calls[1]['messages'][1]['content']
+    assert result.exact_source_quote in TEXT

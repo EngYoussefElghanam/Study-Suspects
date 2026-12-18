@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
-import { MathNotes } from "@/components/MathNotes";
+import { StudyNotes } from "@/components/StudyNotes";
 import { LectureProgress } from "@/components/workspace/LectureProgress";
 import { friendlyLectureNotice } from "@/lib/lecture-copy";
 import { Skyline } from "@/components/CaseArt";
@@ -139,8 +139,8 @@ function ConceptCard({
                   Some equations may have lost their formatting during extraction. Check the original PDF for the exact mathematical notation.
                 </p>
               )}
-              <div className="ss-note-text whitespace-pre-wrap break-words">
-                <MathNotes
+              <div className="ss-note-text break-words">
+                <StudyNotes
                   text={summary || "No notes yet. Edit this concept to add notes from the source."}
                 />
               </div>
@@ -163,8 +163,8 @@ function ConceptCard({
                   <p className="text-xs font-semibold text-blue-700">
                     Part {i + 1} · PDF pages {part.pages.join(", ")}
                   </p>
-                  <div className="whitespace-pre-wrap break-words text-sm">
-                    <MathNotes text={part.text} />
+                  <div className="break-words text-sm">
+                    <StudyNotes text={part.text} />
                   </div>
                 </div>
               ))}
@@ -233,9 +233,9 @@ function ConceptCard({
                 .map((p) => (
                   <div key={p.passage_id} className="border-l-2 border-blue-300 pl-3">
                     <p className="text-xs font-bold text-blue-700">Page {p.page}</p>
-                    <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
-                      <MathNotes text={p.text} />
-                    </p>
+                    <div className="break-words text-sm text-slate-700">
+                      <StudyNotes text={p.text} />
+                    </div>
                   </div>
                 ))}
             </div>
@@ -1317,9 +1317,9 @@ export default function Workspace() {
                     .map((p) => (
                       <article key={p.passage_id} className="border-l-4 border-blue-300 pl-3">
                         <h3 className="mb-1 text-xs font-bold text-blue-700">Page {p.page}</h3>
-                        <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
-                          <MathNotes text={p.text} />
-                        </p>
+                        <div className="break-words text-sm text-slate-700">
+                          <StudyNotes text={p.text} />
+                        </div>
                       </article>
                     ))}
                 </div>

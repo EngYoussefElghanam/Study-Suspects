@@ -4,7 +4,8 @@ import katex from "katex";
 import type { ClipboardEvent } from "react";
 
 /** Copy original TeX once, keeping KaTeX's accessible MathML available. */
-function copyNotes(event: ClipboardEvent<HTMLSpanElement>) {
+export function copyNotes(event: ClipboardEvent<HTMLElement>) {
+  if (event.defaultPrevented) return;
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
   const range = selection.getRangeAt(0).cloneRange();

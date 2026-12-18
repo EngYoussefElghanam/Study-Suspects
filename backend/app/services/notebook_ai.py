@@ -44,6 +44,7 @@ def options(provider, stage):
     root = {'topics' if mapping else 'groups': dict(type='array', items=obj(fields))}
     if not mapping:
         root['discarded_topic_ids'] = ids
+        root['source_only_topic_ids'] = ids
     opts['response_schema'] = dict(name='lecture_' + stage, strict=True, schema=obj(root))
     return opts
 

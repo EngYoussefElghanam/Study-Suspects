@@ -203,7 +203,7 @@ def stored_result(record: RoundRecord) -> SubmitRoundResponse:
 
 
 def public_round(db: Session, round_: InvestigationRound) -> InvestigationRoundResponse:
-    setup = RoundSetup.model_validate(round_.private_setup)
+    setup = ai.neutral_suspect_names(RoundSetup.model_validate(round_.private_setup))
     rows = passages_for_concept(db, round_.concept)
     record = round_.record
     history = (record.dialogue_history_json or []) if record else []
@@ -765,7 +765,7 @@ def start_round(body: StartRoundRequest, user: Auth, db: DB):
                                 page_numbers=sorted({p.page_number for p in src}))
     setup = safe_ai_call(ai.generate_investigation_round, item, src)
     try:
-        setup = RoundSetup.model_validate(setup)
+        setup = ai.neutral_suspect_names(RoundSetup.model_validate(setup))
         validate_round_setup(setup, src)
     except (ValueError, UngroundedGeneration):
         problem(422, 'UNGROUNDED_AI_OUTPUT', AI_RECOVERY_MESSAGE)
@@ -853,7 +853,7 @@ def ask(round_id: str, body: AskQuestionRequest, user: Auth, db: DB,
                     return AskQuestionResponse(**{k: v for k, v in previous.items() if k != 'idempotency_key'},
                                                questions_remaining=3 - previous['turn_number'])
         rows = passages_for_concept(db, round_.concept)
-        setup = RoundSetup.model_validate(round_.private_setup)
+        setup = ai.neutral_suspect_names(RoundSetup.model_validate(round_.private_setup))
         replies = safe_ai_call(ai.generate_suspect_replies, setup, passages_for_ai(rows),
             [DialogueTurn(turn_number=t['turn_number'], student_question=t['question'],
                 suspect_a_reply=t['suspect_a_reply'], suspect_b_reply=t['suspect_b_reply'],
@@ -895,7 +895,7 @@ def submit(round_id: str, body: SubmitRoundRequest, user: Auth, db: DB):
         if round_.state != 'questioning':
             problem(409, 'ROUND_ALREADY_SUBMITTED', 'The round is no longer open.')
         rows = passages_for_concept(db, round_.concept)
-        setup = RoundSetup.model_validate(round_.private_setup)
+        setup = ai.neutral_suspect_names(RoundSetup.model_validate(round_.private_setup))
         assessment = safe_ai_call(ai.grade_submission, setup, passages_for_ai(rows),
             body.accused_suspect, body.explanation.strip(), body.application_answer.strip())
         try:

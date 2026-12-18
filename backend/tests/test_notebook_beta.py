@@ -111,3 +111,25 @@ def test_notebook_structure_failure_recovers_in_same_stage(monkeypatch):
     assert job['mapping_result'] == 'ai' and job['review_result'] == 'reviewed' and saved
     assert [key for key, _ in calls] == ['Bearer first','Bearer second','Bearer first','Bearer second']
     assert 'response_format' not in calls[1][1] and 'response_format' not in calls[3][1]
+
+
+def test_review_can_keep_unusable_fragments_in_source_preview():
+    class Model:
+        def complete(self, messages, **kw):
+            data = json.loads(messages[1]['content'])
+            if 'sources' in data:
+                return json.dumps({'topics': [
+                    {'title': 'Queue operations', 'source_ids': [1]},
+                    {'title': 'Course logistics', 'source_ids': [2]}]})
+            return json.dumps({'groups': [{'title': 'Queue operations', 'topic_ids': [1]}],
+                               'discarded_topic_ids': [], 'source_only_topic_ids': [2]})
+    rows = [SimpleNamespace(id='p1', page_number=1,
+                            text_content='Queues store elements in first in first out order.'),
+            SimpleNamespace(id='p2', page_number=2,
+                            text_content='Next week we will discuss several new subjects.')]
+    job, saved = run(rows, Model())
+    assert job['phase'] == 'complete'
+    assert job['review_result'] == 'partial'
+    assert [title for title, _, _ in saved] == ['Queue operations']
+    assert job['unmapped_ids'] == ['p2']
+    assert job['mapped_ids'] == ['p1', 'p2']

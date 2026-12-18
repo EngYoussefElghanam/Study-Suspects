@@ -7,7 +7,7 @@ from app.ai.schemas import AssessmentResult, RoundSetup, SuspectDialogueResponse
 
 
 @pytest.mark.parametrize('original,target', [('A', 'A'), ('A', 'B'), ('B', 'A'), ('B', 'B')])
-def test_random_slot_preserves_identity_and_grading(original, target, sample_concept,
+def test_random_slot_preserves_claims_and_grading(original, target, sample_concept,
                                                     sample_passages, seed_round, monkeypatch):
     generated = seed_round.model_copy(update={
         'flawed_suspect_id': original,
@@ -42,7 +42,10 @@ def test_random_slot_preserves_identity_and_grading(original, target, sample_con
     assert result.page_number == generated.page_number
     assert result.application_question == generated.application_question
     assert result.misconception_logic == f'Suspect {target} confuses payload with SYN.'
-    for field in ('name', 'initial_claim', 'cited_pages'):
+    # Display names belong to the slot, not to the AI-generated identity.
+    assert result.suspect_a_name == 'Robin'
+    assert result.suspect_b_name == 'Charlie'
+    for field in ('initial_claim', 'cited_pages'):
         assert getattr(result, f'suspect_{target.lower()}_{field}') == getattr(generated, f'suspect_{original.lower()}_{field}')
         other_target = 'b' if target == 'A' else 'a'
         other_original = 'b' if original == 'A' else 'a'

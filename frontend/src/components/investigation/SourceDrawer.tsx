@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FileText } from "lucide-react";
-import { MathNotes } from "@/components/MathNotes";
+import { StudyNotes } from "@/components/StudyNotes";
 import type { SourcePassage } from "@/types/contracts";
 
 export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
@@ -84,9 +84,9 @@ export function SourceDrawer({ passages }: { passages: SourcePassage[] }) {
                   Mathematical transcription may be incomplete. Check this page in the original PDF before relying on its equations.
                 </p>
               )}
-              <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#485B60]">
-                <MathNotes text={passage.text} />
-              </p>
+              <div className="break-words text-sm leading-7 text-ink">
+                <StudyNotes text={passage.text} />
+              </div>
             </section>
           ))
         )}

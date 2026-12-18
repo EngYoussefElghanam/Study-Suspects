@@ -444,6 +444,30 @@ def _round_evidence(passages):
     return {i: option for i, option in enumerate(selected, 1)}
 
 
+# Display identities belong to the application, never to the generated answer key.
+SUSPECT_NAMES = {'A': 'Robin', 'B': 'Charlie'}
+
+
+def neutral_suspect_text(setup, text):
+    names = {old.strip(): SUSPECT_NAMES[slot] for slot, old in (
+        ('A', setup.suspect_a_name), ('B', setup.suspect_b_name))
+        if old.strip() and old.strip() != SUSPECT_NAMES[slot]}
+    if not names:
+        return text
+    pattern = r'(?<!\w)(?:' + '|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r')(?!\w)'
+    return re.sub(pattern, lambda match: names[match.group()], text)
+
+
+def neutral_suspect_names(setup):
+    return setup.model_copy(update={
+        'suspect_a_name': SUSPECT_NAMES['A'],
+        'suspect_b_name': SUSPECT_NAMES['B'],
+        **{field: neutral_suspect_text(setup, getattr(setup, field)) for field in (
+            'suspect_a_initial_claim', 'suspect_b_initial_claim',
+            'misconception_logic', 'application_question')},
+    })
+
+
 def generate_investigation_round(concept, passages):
     provider = get_provider()
     risks = source_risks(passages)
@@ -459,17 +483,18 @@ def generate_investigation_round(concept, passages):
     budget = GenerationBudget(7)
 
     def check(result):
+        if result.suspect_a_name.strip().casefold() == result.suspect_b_name.strip().casefold():
+            raise UngroundedGeneration('Suspect names must differ.')
+        result = neutral_suspect_names(result)
         validate_round_setup(result, passages)
         if (result.suspect_a_initial_claim.strip().casefold() ==
                 result.suspect_b_initial_claim.strip().casefold()):
             raise UngroundedGeneration('Suspect claims must differ.')
-        if result.suspect_a_name.strip().casefold() == result.suspect_b_name.strip().casefold():
-            raise UngroundedGeneration('Suspect names must differ.')
         correct_claim = result.suspect_b_initial_claim if result.flawed_suspect_id == 'A' else result.suspect_a_initial_claim
         if arithmetic_contradiction(correct_claim):
             raise UngroundedGeneration('The designated correct claim contains false arithmetic.')
         # Mandatory independent review, including non-mathematical prose.
-        review_payload = {'passages': _passages(passages), 'source_quality_warnings': risks,
+        review_payload = {'concept_title': concept.title, 'passages': _passages(passages), 'source_quality_warnings': risks,
             'proposed_case': result.model_dump(exclude={'flawed_suspect_id', 'misconception_logic'})}
         if callable(checked):
             # Repair review formatting on the SAME case. A valid negative
@@ -498,14 +523,14 @@ def generate_investigation_round(concept, passages):
             'Design one source-grounded educational investigation about the supplied concept. '
             'Pick one evidence_id from evidence_options whose exact quote directly supports a '
             'clear, central principle. Both claims must concern that same evidence. '
-            'Create two distinct named suspects: one accurate claim and one plausible, specific '
+            'Use ordinary names Robin and Charlie, never role names or hints such as Accurate or Misconception. Create one accurate claim and one plausible, specific '
             'misconception. Exactly one claim must be wrong. Independently check both claims. '
             'Put the incorrect suspect label and the precise reason in the private answer key. '
             'Write a short scenario-based application question with all information needed to solve it, '
-            'without revealing the answer. Use personal names rather than A/B in free text; the server '
+            'without revealing the answer. Do not mention suspect identities in claims or application questions; the server '
             'may swap the labels. Prefer a simple intact explanation rather than a long proof or '
             'uncertain OCR formula. Cross-check other pages and avoid ambiguous or corrupted evidence. '
-            'Do not add external facts or guess missing information. The server supplies citations '
+            'Choose a central principle with enough intact context to answer the application question. State all assumptions and check every clause, including complexity, mathematical conditions and exceptions. Do not add external facts or guess missing information. The server supplies citations '
             'and the verbatim quote from the selected evidence_id; do not return those fields. '
             'Return only the RoundDraft fields.'
         )
@@ -532,7 +557,7 @@ def generate_investigation_round(concept, passages):
     # persists this entire setup once; subsequent dialogue and grading reuse it.
     target = secrets.choice(('A', 'B'))
     if setup.flawed_suspect_id == target:
-        return setup
+        return neutral_suspect_names(setup)
 
     def relabel(text):
         # Swap explicit suspect labels simultaneously, never modify source quotes.
@@ -540,7 +565,7 @@ def generate_investigation_round(concept, passages):
                       lambda m: m[1] + ('B' if m[2].upper() == 'A' else 'A'),
                       text, flags=re.IGNORECASE)
 
-    return setup.model_copy(update={
+    return neutral_suspect_names(setup.model_copy(update={
         'suspect_a_name': setup.suspect_b_name,
         'suspect_b_name': setup.suspect_a_name,
         'suspect_a_initial_claim': relabel(setup.suspect_b_initial_claim),
@@ -550,7 +575,7 @@ def generate_investigation_round(concept, passages):
         'flawed_suspect_id': target,
         'misconception_logic': relabel(setup.misconception_logic),
         'application_question': relabel(setup.application_question),
-    })
+    }))
 
 
 def generate_suspect_replies(round_context, passages, dialogue_history, student_question):

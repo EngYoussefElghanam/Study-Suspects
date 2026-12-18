@@ -82,11 +82,12 @@ Instructions:
     that are not present in the input.
 15. If the provided information is insufficient to construct a reliable
     investigation, do not fabricate missing information.
-16. Give both suspects distinct personal names. The server may swap their A/B
-    labels after generation. Use personal names (not letters or positions)
-    when referring to suspects in any free-text field. Keep the misconception
-    logic and application question independent of display order. Never reveal
-    the answer in the application question or opening claims.
+16. Use ordinary personal names Robin and Charlie; never names or titles that
+    imply which person is correct (e.g. Dr. Accurate or Prof. Misconception).
+    The server assigns display names after randomizing the slots. Do not refer
+    to suspect identities in claims or application questions. Keep the
+    misconception logic independent of display order. Never reveal the answer
+    in the application question or opening claims.
 
 Output requirements:
 

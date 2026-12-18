@@ -293,3 +293,24 @@ body {
 [data-theme="dark"] :is(.ss-delete-link:hover:not(:disabled),.ss-delete-icon) { background:#4b2530; }
 @keyframes ss-delete-in { from { opacity:0; transform:translateY(6px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
 @media(prefers-reduced-motion:reduce) { .ss-delete-dialog[open] {animation:none;} .ss-delete-link {transition:none;} }
+
+/* Structured lecture notes: use inherited theme colors in both modes. */
+.ss-study-notes { line-height: 1.75; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+.ss-study-notes > * + * { margin-top: .85rem; }
+.ss-study-notes p { white-space: pre-wrap; }
+.ss-study-notes h3 { font-size: 1.12em; font-weight: 750; line-height: 1.45; color: var(--ss-ink); margin-top: 1.35rem; }
+.ss-study-notes > h3:first-child { margin-top: 0; }
+.ss-study-notes strong { font-weight: 750; color: var(--ss-ink); }
+.ss-study-notes ul, .ss-study-notes ol { padding-inline-start: 1.65rem; }
+.ss-study-notes ul { list-style-type: disc; }
+.ss-study-notes ol { list-style-type: decimal; }
+.ss-study-notes li { padding-inline-start: .25rem; margin-block: .35rem; }
+.ss-study-notes hr { border: 0; border-top: 1px solid currentColor; opacity: .18; margin-block: 1.4rem; }
+.ss-study-notes code { font-size: .9em; padding: .12em .3em; border-radius: .3em; background: color-mix(in srgb, currentColor 8%, transparent); }
+.ss-study-notes pre { max-width: 100%; padding: 1rem; overflow-x: auto; border-radius: .65rem; background: color-mix(in srgb, currentColor 7%, transparent); white-space: pre; overflow-wrap: normal; }
+.ss-study-notes pre code { padding: 0; background: none; }
+.ss-study-notes .ss-study-table { overflow-x: auto; }
+.ss-study-notes table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.ss-study-notes th, .ss-study-notes td { padding: .55rem .75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); text-align: start; }
+.ss-study-notes th { font-weight: 700; background: color-mix(in srgb, currentColor 7%, transparent); }
+.ss-study-equation { max-width: 100%; overflow-x: auto; }

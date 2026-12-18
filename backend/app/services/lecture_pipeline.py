@@ -573,6 +573,12 @@ def _single_call_topics(job, rows, provider, local_only=False):
                      'Read the entire source catalog together; attach continuation passages, pseudocode, worked examples '
                      'and proofs to their actual subject. Introductory teaching material should have a meaningful subject title. '
                      'Avoid duplicate parent/child cards that merely repeat the same explanation. '
+                     'A topic is a self-contained lesson that must support an investigation: explicitly taught principle, '
+                     'enough intact evidence to distinguish a correct claim from a plausible misconception, and enough '
+                     'context for a solvable application question. A title or a general introductory sentence is not enough. '
+                     'Include ALL substantive passages for each topic: definitions, assumptions, formulas, algorithm steps, '
+                     'complexity, limitations, proofs, examples and edge cases wherever present. Merge incomplete introductions '
+                     'and dependent fragments into the substantive topic they explain instead of creating separate cards. '
                      'Merge only genuinely related material across pages. Return ONLY compact JSON: '
                      '{"topics":[{"title":"Specific topic","source_ids":[1,2]}]}. '
                      'Use only supplied IDs. Cover every ID, including introductory material; an ID may support multiple topics. '
@@ -628,8 +634,9 @@ def _review_plan(job, rows, provider, local_only=False):
     """One compact second opinion, with a fail-open source-preserving notebook.
 
     The model may rename or merge candidates, and discard redundant candidates
-    whose evidence is already covered. It cannot invent source IDs, change
-    original notes, or silently omit unique educational passages.
+    whose evidence is already covered. It may keep unsupported fragments in
+    the source preview, but cannot invent IDs, change original notes or
+    silently discard unique educational passages.
     """
     by_id = {p.id: p for p in rows}
     plan = []
@@ -687,22 +694,34 @@ def _review_plan(job, rows, provider, local_only=False):
              'You are the independent quality reviewer of a lecture study notebook. '
              'Check the educational meaning of every candidate against its sampled source excerpts. '
              'When math_uncertain is true, do not treat broken OCR equations as authoritative. Keep corroborating prose, numerical examples and intact derivations together; do not invent a missing formula or discard unique source material. '
-             'Keep distinct teachable concepts, correct vague or nonsensical titles, merge true duplicates '
+             'Keep distinct teachable concepts, correct vague or nonsensical titles, merge true duplicates. '
+             'A reviewed topic must have substantive, relevant source evidence that can independently support '
+             'one fully correct claim, one specific misconception and a solvable application question. '
+             'Check that definitions, prerequisites, algorithm steps, conditions, examples, limitations, proofs '
+             'and formulas present in the supplied material are grouped with the corresponding subject. '
+             'Merge sparse introductions, isolated headings, partial examples and continuation fragments with their '
+             'actual concept. Do not approve a topic consisting only of an introduction or a vague description. '
              'Never return document-navigation titles such as Lecture 13, Overview, Introduction, or page numbers. '
              'Convert these candidates to specific subject names, or merge their material into the correct subject. '
              'Name an actual concept that can be taught and investigated. '
+             'If the supplied excerpts establish only administrative material, corrupted OCR or an isolated fragment '
+             'that cannot be merged into any coherent topic, list its ID in source_only_topic_ids instead of publishing '
+             'an unreliable card. These passages remain available in the source preview. A short but sufficient '
+             'definition or rule is teachable; do not withhold it simply because it is short. '
              'Prefer merging related fragments. Use an empty discarded_topic_ids array unless all evidence is duplicated. '
              'Do not discard a meaningful topic because the excerpt is short or a diagram is missing. '
              'Keep distinct algorithms, runtimes, and proofs separate where useful. Do not invent material. '
-             'Use every input candidate ID exactly once, either in a group or discarded_topic_ids. '
+             'Use every input candidate ID exactly once, in a group, discarded_topic_ids (duplicates only), or source_only_topic_ids. '
              'Output ONLY compact JSON: {"groups":[{"title":"Specific topic","topic_ids":[1,2]}],'
-             '"discarded_topic_ids":[]}. ' + UNTRUSTED},
+             '"discarded_topic_ids":[],"source_only_topic_ids":[]}. ' + UNTRUSTED},
             {'role': 'user', 'content': payload}], 'review')
         if not isinstance(result, dict) or not isinstance(result.get('groups'), list):
             raise LectureValidationError('Invalid concept review.')
         groups = result['groups']
         discarded = result.get('discarded_topic_ids', [])
-        if not groups or len(groups) > len(plan) or not isinstance(discarded, list):
+        source_only = result.get('source_only_topic_ids', [])
+        if (len(groups) > len(plan) or not isinstance(discarded, list)
+                or not isinstance(source_only, list) or (not groups and not source_only)):
             raise LectureValidationError('Invalid concept review.')
         assignments, revised = [], []
         for group in groups:
@@ -717,10 +736,12 @@ def _review_plan(job, rows, provider, local_only=False):
             evidence = list(dict.fromkeys(pid for i in ids for pid in plan[i-1]['ids']))
             revised.append({'title': title.strip(), 'ids': evidence,
                             'pages': sorted({by_id[pid].page_number for pid in evidence})})
-        if any(type(i) is not int or not 1 <= i <= len(plan) for i in discarded):
+        if any(type(i) is not int or not 1 <= i <= len(plan) for i in discarded + source_only):
             raise LectureValidationError('Invalid concept review.')
-        _validate_partition([assignments, discarded], range(1, len(plan)+1))
-        if {pid for t in revised for pid in t['ids']} != {pid for t in plan for pid in t['ids']}:
+        _validate_partition([assignments, discarded, source_only], range(1, len(plan)+1))
+        covered = {pid for t in revised for pid in t['ids']}
+        withheld = {pid for i in source_only for pid in plan[i-1]['ids']}
+        if covered | withheld != {pid for t in plan for pid in t['ids']}:
             raise LectureValidationError('Concept review would discard unique source material.')
         order = {p.id: i for i, p in enumerate(rows)}
         for topic in retained:
@@ -728,7 +749,8 @@ def _review_plan(job, rows, provider, local_only=False):
         revised = exact_groups(revised)
         revised.sort(key=lambda t:min(order[pid] for pid in t['ids']))
         job['plan'] = [{'title': t['title'], 'ids': t['ids']} for t in revised]
-        job['review_result'] = 'partial' if retained else 'reviewed'
+        job['unmapped_ids'] = list(dict.fromkeys(job.get('unmapped_ids', []) + sorted(withheld - covered)))
+        job['review_result'] = 'partial' if retained or source_only else 'reviewed'
     except (AIConfigurationError, AIProviderError, AIInvalidResponse, ValueError, TypeError, AttributeError) as exc:
         notebook_ai.issue(job, 'review', exc)
 

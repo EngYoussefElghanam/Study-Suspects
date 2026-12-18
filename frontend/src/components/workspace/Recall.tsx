@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { Layers, RotateCcw, Check, X, Trophy, Eye } from "lucide-react";
 import type { ConceptItem } from "@/types/contracts";
-import { MathNotes } from "../MathNotes";
+import { StudyNotes } from "../StudyNotes";
 
 export function Recall({ concepts }: { concepts: ConceptItem[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -86,7 +86,7 @@ export function Recall({ concepts }: { concepts: ConceptItem[] }) {
                   <div className="kicker">
                     Saved notes {card.page_numbers.length > 0 && "· Pages " + card.page_numbers.join(", ")}
                   </div>
-                  <MathNotes text={card.summary} />
+                  <StudyNotes text={card.summary} />
                 </div>
               ) : (
                 <p>Explain the idea from memory and give one example. Then check your notes.</p>
