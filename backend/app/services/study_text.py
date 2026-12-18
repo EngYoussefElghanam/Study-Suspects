@@ -130,15 +130,57 @@ def teachable_title(title):
     return valid_topic_title(title) and not generic_topic_title(title)
 
 
+# A document title can contain a perfectly real subject name without teaching
+# anything about it. Classify the SOURCE, not just the AI's proposed title.
+_DOCUMENT_TITLE = re.compile(
+    r'^(?:lecture|chapter|week|unit|session|lesson|module)\s*(?:no\.?\s*)?'
+    r'\d+(?:\.\d+)*(?:\s*[:—–-]\s*[^\n]+)?$', re.I)
+_CREDIT_LINE = re.compile(
+    r'^(?:adapted from|additional credits|please direct all typos|copyright|all rights reserved|'
+    r'prepared by|instructor|lecturer|presented by|written by|'
+    r'compiled\s+(?:and\s+(?:discussed|presented|prepared|edited)\s+)?by)\b', re.I)
+_COMPILED_FROM = re.compile(r'^compiled from\b.*\b(?:lectures?|notes|slides|videos?|materials?|course|textbook)\b', re.I)
+
+
 def metadata_only(text):
-    """Only confidently administrative passages; never classify mixed prose."""
-    text = body_text(clean_source_text(text))
-    paragraphs = re.split(r'\n\s*\n', text)
-    return bool(text) and all(
-        generic_topic_title(p) or
-        bool(re.fullmatch(r'(?:[A-Za-z]{2,8}\s+\d+[A-Za-z]?\s*\([^\n]+\)\s*)?(?:lecture|week|chapter)\s*\d+', p.strip(), re.I)) or
-        (len(p) <= 350 and bool(re.match(r'^(?:adapted from|additional credits|please direct all typos|copyright|all rights reserved|prepared by|instructor:)', p.strip(), re.I)))
-        for p in paragraphs if p.strip())
+    """Recognize title/credit-only passages, including OCR and unbroken lines.
+
+    A cover page can contain an actual subject name. Only suppress it when
+    every line is administrative; keep any page containing teaching prose,
+    equations, examples or code. The PDF and raw source rows are unchanged.
+    """
+    lines = [line.strip().strip('#* _').strip() for line in
+             body_text(clean_source_text(text)).splitlines() if line.strip()]
+    lines = [line for line in lines if line and not re.fullmatch(r'[—–\-_=*]+', line)]
+    def administrative(line):
+        if generic_topic_title(line):
+            return True
+        if (len(line.split()) <= 18 and _DOCUMENT_TITLE.fullmatch(line)
+                and not re.search(r'[=<>$;.!?]|\b(?:is|are|uses?|works?|computes?|consists?|means|requires?)\b', line, re.I)):
+            return True
+        if re.fullmatch(r'(?:[A-Za-z]{2,8}\s+\d+[A-Za-z]?\s*\([^\n]+\)\s*)?(?:lecture|week|chapter)\s*\d+', line, re.I):
+            return True
+        if re.fullmatch(r'[A-Za-z]{2,8}\s+\d+[A-Za-z]?\s*\([^\n]+\)', line):
+            return True
+        return (len(line) <= 350 and not re.search(r'[=<>$;]', line)
+                and bool(_CREDIT_LINE.match(line) or _COMPILED_FROM.match(line)))
+    if not lines:
+        return False
+    other = [line for line in lines if not administrative(line)]
+    if not other:
+        return True
+    # Some cover slides put the subject on its own line, e.g. Lecture 12 /
+    # Neural Networks / Compiled by ... . Require explicit cover context and
+    # just one title-shaped line. Never use a global minimum word count.
+    cover_context = any(_DOCUMENT_TITLE.fullmatch(line) or _CREDIT_LINE.match(line)
+                        or _COMPILED_FROM.match(line) for line in lines)
+    if cover_context and len(other) == 1:
+        words = other[0].split()
+        return (1 <= len(words) <= 10
+                and all(re.fullmatch(r"[A-Za-z][A-Za-z'-]*", word) and (
+                    word[0].isupper() or word.lower() in {'of', 'the', 'and', 'for', 'in', 'to', 'a', 'an'})
+                    for word in words))
+    return False
 
 
 def repair_numbered_heading(block):
@@ -229,6 +271,8 @@ def fallback_title(text, page):
 
 
 def has_topic_body(text):
+    if metadata_only(text):
+        return False
     text = body_text(clean_source_text(text))
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return any(has_study_content(line) and not section_heading(line) and not _CAPTION.fullmatch(line)

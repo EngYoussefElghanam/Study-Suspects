@@ -132,3 +132,68 @@ def test_split_number_and_title_is_recovered_without_changing_equations():
     assert chunks[0].startswith('2 Longest Common Subsequence')
     assert chunks[1].startswith('2.1 Optimal Substructure')
     assert '$x=2$' in chunks[1]
+
+
+COVER = ("# Lecture 12 – Neural Networks\n\n"
+         "Compiled from Andrew Ng's lectures and youtube videos\n\n"
+         "Compiled and discussed by Noha A Yousri")
+
+
+@pytest.mark.parametrize('text', [
+    COVER, paddleocr.PADDLE_LABEL + '\n\n' + COVER,
+    'Lecture 12\nNeural Networks\nCompiled by Jane Doe',
+    'Lecture 12 — Neural Networks',
+    'Compiled and discussed by Jane Doe',
+    'CS 161 (University, Winter 2026)\nLecture 12\nAdapted from lecture notes.',
+])
+def test_cover_metadata_is_not_a_study_topic(text):
+    from app.services.study_text import metadata_only, has_topic_body
+    assert metadata_only(text)
+    assert not has_topic_body(text)
+
+
+@pytest.mark.parametrize('text', [
+    COVER + '\n\nA neuron combines weighted inputs and applies an activation function.',
+    'Lecture 12 — Neural Networks\nReLU outputs zero for a negative input.',
+    '## Introduction\nA stack follows LIFO order.',
+    'ReLU(x) = max(0, x)',
+    'BFS uses a queue.',
+    'Compiled by Jane Doe\nA compiler transforms source code into machine code.',
+])
+def test_real_teaching_survives_cover_filter(text):
+    from app.services.study_text import metadata_only
+    assert not metadata_only(text)
+
+
+@pytest.mark.parametrize('mode', ['local', 'ai', 'stale'])
+def test_cover_never_published_even_if_a_previous_plan_named_it(mode):
+    sources = [row('cover', 1, paddleocr.PADDLE_LABEL + '\n\n' + COVER),
+               row('lesson', 2, '## Neurons\nA neuron combines weighted inputs and applies an activation function.')]
+    job = pipeline.new_job([], 'local', single_call=True, quality_review=True)
+    job['phase'] = 'map'
+    calls = []
+    class Provider:
+        def complete(self, messages, **kwargs):
+            data = json.loads(messages[1]['content'])
+            calls.append(data)
+            if 'sources' in data:
+                assert len(data['sources']) == 1
+                assert 'Compiled from' not in data['sources'][0]['excerpt']
+                return json.dumps({'topics': [{'title':'Neurons', 'source_ids':[1]}]})
+            assert len(data['topics']) == 1
+            return json.dumps({'groups': [{'title':'Neurons', 'topic_ids':[1]}]})
+    saved = []
+    if mode == 'stale':
+        job['phase'] = 'write'
+        job['plan'] = [{'title':'Neural Networks', 'ids':['cover']},
+                       {'title':'Neurons', 'ids':['lesson']}]
+        result = pipeline.advance(job, sources, None, None, lambda *a: saved.append(a), Provider())
+    else:
+        result = pipeline.advance(job, sources, None, None, lambda *a: saved.append(a), Provider(), local_topics=mode=='local')
+        if result['phase'] == 'review':
+            result = pipeline.advance(result, sources, None, None, lambda *a: saved.append(a), Provider())
+    assert result['phase'] == 'complete'
+    assert [x[0] for x in saved] == ['Neurons']
+    assert result['ignored_ids'] == ['cover']
+    assert [p.id for p in saved[0][2]] == ['lesson']
+    assert len(calls) == (2 if mode == 'ai' else 0)

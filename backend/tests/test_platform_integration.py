@@ -1079,3 +1079,33 @@ def test_live_round_draft_is_bound_to_saved_source_and_reused(env):
     assert 'flawed_suspect_id' not in public
     assert client.post('/api/rounds/start', json={'concept_id': cid}).json()['round_id'] == rid
     assert len(calls) == 3
+
+
+def test_existing_cover_cards_are_hidden_without_deleting_pdf_sources(env):
+    from app.models import User, Document, SourcePassage, Concept
+    client, identity, _, _ = env
+    cover = ("Lecture 12 – Neural Networks\n\n"
+             "Compiled from Andrew Ng's lectures and youtube videos\n\n"
+             "Compiled and discussed by Noha A Yousri")
+    with sessionmaker(bind=create_engine(f'sqlite:///{env[3] / "integration.db"}'))() as session:
+        session.add(User(id=identity['id'], email=identity['email']))
+        session.add(Document(id='doc-cover', user_id=identity['id'], title='Neural Networks',
+                             page_count=2, extraction_report={'_source_first_ids':['cover-card','lesson-card']}))
+        session.flush()
+        session.add_all([
+            SourcePassage(id='cover-source', document_id='doc-cover', page_number=1, text_content=cover),
+            SourcePassage(id='lesson-source', document_id='doc-cover', page_number=2,
+                          text_content='A neuron combines weighted inputs and uses an activation function.'),
+            Concept(id='cover-card', document_id='doc-cover', title='Neural Networks',
+                    summary=cover, source_passage_ids=['cover-source'], page_numbers=[1], is_approved=True),
+            Concept(id='lesson-card', document_id='doc-cover', title='Neurons',
+                    summary='Neurons compute weighted inputs.', source_passage_ids=['lesson-source'], page_numbers=[2]),
+        ])
+        session.commit()
+        response = client.get('/api/documents/doc-cover/concepts')
+        assert response.status_code == 200
+        assert [c['concept_id'] for c in response.json()['concepts']] == ['lesson-card']
+        assert client.get('/api/documents').json()[0]['concepts_total'] == 1
+        assert {p['passage_id'] for p in client.get('/api/documents/doc-cover/passages').json()} == {'cover-source', 'lesson-source'}
+        assert client.post('/api/rounds/start', json={'concept_id':'cover-card'}).status_code == 422
+        assert session.get(Concept, 'cover-card') is not None

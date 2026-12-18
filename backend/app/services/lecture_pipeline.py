@@ -531,7 +531,7 @@ def _single_call_topics(job, rows, provider, local_only=False):
     if not sources:
         raise LectureValidationError('No readable saved passages are available.')
     semantic = bool(job.get('quality_review'))
-    metadata = [p.id for p in sources if semantic and metadata_only(p.text_content)]
+    metadata = [p.id for p in sources if metadata_only(p.text_content)]
     sources = [p for p in sources if p.id not in metadata]
     job['source_total'] = len(sources)
     # Ignore layout-only older cached rows; they remain in the saved PDF.
@@ -568,6 +568,7 @@ def _single_call_topics(job, rows, provider, local_only=False):
                     {'role': 'system', 'content': 'Organize this lecture into distinct, meaningful study topics. '
                      'Keep algorithms, runtime, correctness proofs and comparisons separate when they teach distinct skills. '
                      'Never use HTML, layout elements, image placeholders or page labels as topics. '
+                     'A cover page with Lecture 12 – Neural Networks and author credits is not a topic, even if its title names a real subject. '
                      'Extract learnable subject concepts, not document headings such as Lecture 13, Overview, Introduction, '
                      'or generic Step 1. Name the specific principle, technique, algorithm, recurrence, or comparison. '
                      'Read the entire source catalog together; attach continuation passages, pseudocode, worked examples '
@@ -639,10 +640,13 @@ def _review_plan(job, rows, provider, local_only=False):
     silently discard unique educational passages.
     """
     by_id = {p.id: p for p in rows}
+    metadata = {p.id for p in rows if metadata_only(p.text_content)}
+    job['ignored_ids'] = list(dict.fromkeys(job['ignored_ids'] + [p.id for p in rows if p.id in metadata]))
     plan = []
     for topic in job['plan']:
         selected = [by_id[i] for i in dict.fromkeys(topic['ids'])
-                    if i in by_id and has_study_content(by_id[i].text_content)]
+                    if i in by_id and has_study_content(by_id[i].text_content)
+                    and i not in metadata]
         if not selected or not any(has_topic_body(p.text_content) for p in selected):
             continue
         title = topic['title'] if valid_topic_title(topic['title']) else fallback_title(selected[0].text_content, selected[0].page_number)
@@ -702,6 +706,7 @@ def _review_plan(job, rows, provider, local_only=False):
              'Merge sparse introductions, isolated headings, partial examples and continuation fragments with their '
              'actual concept. Do not approve a topic consisting only of an introduction or a vague description. '
              'Never return document-navigation titles such as Lecture 13, Overview, Introduction, or page numbers. '
+             'Author credits, cover titles, course attribution and bibliographies are not teachable evidence. '
              'Convert these candidates to specific subject names, or merge their material into the correct subject. '
              'Name an actual concept that can be taught and investigated. '
              'If the supplied excerpts establish only administrative material, corrupted OCR or an isolated fragment '
@@ -783,7 +788,7 @@ def advance(job, rows, read_original, add_passage, add_concept, provider=None, l
         _review_plan(job, rows, provider, local_only=local_topics)
         job['phase'] = phase = 'write'
     if local_topics and phase in ('map', 'organize') and job.get('source_first'):
-        sources = active_sources(rows, job)
+        sources = [p for p in active_sources(rows, job) if not metadata_only(p.text_content)]
         remaining = [p for p in sources if p.id not in job['mapped_ids']]
         for batch in batches(remaining):
             for start in range(0, len(batch), 24):
@@ -813,7 +818,9 @@ def advance(job, rows, read_original, add_passage, add_concept, provider=None, l
         published = list(job['plan'][:job['written']])
         for topic in job['plan'][job['written']:]:
             selected = sorted([by_id[i] for i in dict.fromkeys(topic['ids'])], key=lambda p:(p.page_number,p.id))
-            selected = [p for p in selected if has_study_content(p.text_content)]
+            metadata = [p.id for p in selected if metadata_only(p.text_content)]
+            job['ignored_ids'] = list(dict.fromkeys(job['ignored_ids'] + metadata))
+            selected = [p for p in selected if has_study_content(p.text_content) and p.id not in metadata]
             if not selected or not any(has_topic_body(p.text_content) for p in selected):
                 job['ignored_ids'] = list(dict.fromkeys(job['ignored_ids'] + topic['ids']))
                 continue
@@ -821,6 +828,9 @@ def advance(job, rows, read_original, add_passage, add_concept, provider=None, l
             if job.get('quality_review') and not teachable_title(title):
                 job['unmapped_ids'] = list(dict.fromkeys(job.get('unmapped_ids', []) + [p.id for p in selected]))
                 continue
+            # A genuine lesson may still have been named after the whole
+            # document. Drop the navigation prefix, not its supported subject.
+            title = re.sub(r'(?i)^(?:lecture|chapter|week|unit|session|lesson|module)\s+\d+(?:\.\d+)*\s*[:—–-]\s*', '', title)
             add_concept(title, source_notes(selected), selected)
             job['written'] += 1
             published.append({'title': title, 'ids': [p.id for p in selected]})

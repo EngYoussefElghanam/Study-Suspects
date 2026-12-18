@@ -33,7 +33,7 @@ from app.api.contracts import (
 )
 from app.models import get_session, User, Document, SourcePassage, Concept, InvestigationRound, RoundRecord
 from app.services.pdf_parser import MAX_BYTES, ExtractionError, extract_pdf, extract_note_passages, VISION_LABEL
-from app.services.study_text import body_text, clean_source_text, has_study_content, section_chunks, valid_topic_title
+from app.services.study_text import body_text, clean_source_text, has_study_content, section_chunks, valid_topic_title, metadata_only
 from app.services.storage import store_pdf, read_pdf, delete_pdf
 from app.services.math_quality import suspect_math_transcription
 from app.services import lecture_pipeline as pipeline, paddleocr
@@ -166,6 +166,25 @@ def passages_for_concept(db: Session, concept: Concept) -> list[SourcePassage]:
 
 def passages_for_ai(rows: list[SourcePassage]) -> list[PassageInput]:
     return [PassageInput(passage_id=p.id, page_number=p.page_number, text_content=clean_source_text(p.text_content)) for p in rows if has_study_content(p.text_content)]
+
+
+def visible_document_concepts(db: Session, document: Document) -> list[Concept]:
+    """Hide old automatically published cover cards without deleting evidence,
+    saved rounds, or student edits. One source query per affected document.
+    """
+    items = list(db.scalars(select(Concept).where(Concept.document_id == document.id)).all())
+    source_first_ids = set((document.extraction_report or {}).get('_source_first_ids', []))
+    candidates = [c for c in items if c.id in source_first_ids]
+    ids = {pid for c in candidates for pid in (c.source_passage_ids or [])}
+    if not ids:
+        return items
+    sources = {p.id: p.text_content for p in db.scalars(select(SourcePassage).where(
+        SourcePassage.document_id == document.id, SourcePassage.id.in_(ids))).all()}
+    def cover_only(c):
+        evidence = c.source_passage_ids or []
+        return bool(evidence) and all(pid in sources and metadata_only(sources[pid]) for pid in evidence)
+    hidden = {c.id for c in candidates if cover_only(c)}
+    return [c for c in items if c.id not in hidden]
 
 
 def public_concept(db: Session, concept: Concept) -> ConceptItem:
@@ -597,11 +616,12 @@ def list_documents(user: Auth, db: DB):
                             .order_by(Document.created_at.desc())).all()
     result = []
     for document in documents:
-        concepts = db.scalars(select(Concept).where(Concept.document_id == document.id)).all()
+        concepts = visible_document_concepts(db, document)
         active_id = db.scalar(select(InvestigationRound.id).join(Concept)
                               .where(Concept.document_id == document.id,
                                      InvestigationRound.user_id == user.id,
-                                     InvestigationRound.state == 'questioning')
+                                     InvestigationRound.state == 'questioning',
+                                     Concept.id.in_([c.id for c in concepts]))
                               .order_by(InvestigationRound.created_at.desc()).limit(1))
         result.append(DocumentSummary(document_id=document.id, title=document.title, status=document.status,
             page_count=document.page_count, created_at=document.created_at.isoformat(),
@@ -670,7 +690,7 @@ def original_pdf(document_id: str, user: Auth, db: DB):
 @router.get('/api/documents/{document_id}/concepts', response_model=DocumentConceptsResponse)
 def concepts(document_id: str, user: Auth, db: DB):
     doc = my_document(db, user, document_id)
-    items = db.scalars(select(Concept).where(Concept.document_id == document_id)).all()
+    items = visible_document_concepts(db, doc)
     items = sorted(items, key=lambda c: (min(c.page_numbers or [1]), c.title.casefold()))
     return DocumentConceptsResponse(document_id=doc.id, title=doc.title,
                                     concepts=[public_concept(db, c) for c in items],
@@ -694,6 +714,8 @@ def explain_concept(concept_id: str, user: Auth, db: DB):
             problem(409, 'NOT_SOURCE_FIRST', 'AI explanations are available for published source-first concepts.')
         rows = list(db.scalars(select(SourcePassage).where(SourcePassage.document_id == doc.id,
             SourcePassage.id.in_(concept.source_passage_ids)).order_by(SourcePassage.page_number, SourcePassage.id)))
+        if rows and all(metadata_only(p.text_content) for p in rows):
+            problem(422, 'NOT_TEACHING_MATERIAL', 'This is a lecture title or credits page, not a study topic.')
         chunks = list(pipeline.batches([p for p in rows if has_study_content(p.text_content)]))
         if not chunks:
             problem(422, 'MISSING_SOURCE', 'No saved source is available for this topic.')
@@ -744,6 +766,9 @@ def update_concept(concept_id: str, body: UpdateConceptRequest, user: Auth, db: 
 @router.post('/api/rounds/start', response_model=StartRoundResponse)
 def start_round(body: StartRoundRequest, user: Auth, db: DB):
     concept = my_concept(db, user, body.concept_id)
+    if (concept.id in (concept.document.extraction_report or {}).get('_source_first_ids', [])
+            and concept.id not in {c.id for c in visible_document_concepts(db, concept.document)}):
+        problem(422, 'NOT_TEACHING_MATERIAL', 'This is a lecture title or credits page, not a study topic.')
     if not concept.is_approved:
         problem(409, 'CONCEPT_NOT_APPROVED', 'Review and approve the concept before starting.')
     ongoing = db.scalar(select(InvestigationRound).where(
